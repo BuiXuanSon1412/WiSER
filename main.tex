@@ -1,0 +1,2636 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{hyperref}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{natbib}
+
+% Single shared counter across all theorem-like environments, in the order they
+% are stated in the text -- the numbering convention used by the paper this
+% document's structure and exposition are modeled on (Nearly Optimal
+% Fixed-Confidence Best-Arm Identification with 1-Bit Feedback).
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{question}[theorem]{Open Question}
+
+\newenvironment{openstep}[1]{%
+  \par\noindent\textbf{Untested / open -- #1.}\itshape
+}{%
+  \par\normalfont\medskip
+}
+
+\title{Nearly Optimal Sequential Change-Point Detection under Weak Moment Conditions}
+% TODO(user): fill in your name and affiliation below -- this draft no longer
+% targets a double-blind venue, so there is no need for an anonymous author
+% block unless you want one.
+\author{Author Name$^{1}$ \\[2pt] {\small $^{1}$Affiliation}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Sharp, information-theoretic guarantees for mixture Shiryaev--Roberts change-point
+detectors are currently available only when the pre-change class has bounded
+support, and the natural route to removing this restriction -- an almost-sure
+envelope on the observations -- is known to fail once support is unbounded. We
+study the weak-moment pre-change class instead, which permits infinite variance,
+and develop two detectors for it. The first, WiSER, builds a mixture
+Shiryaev--Roberts statistic from a dual multiplier region associated with a
+one-sided information projection under the weak-moment constraint, adapting a
+device from recent work on confidence sequences for a single heavy-tailed mean to
+the two-class change-point setting. The second, WiSER-Online, replaces the mixture
+with a single multiplier adapted online via a discounted Online Newton Step, at
+lower computational cost. Both are exactly average-run-length calibrated at every
+threshold, and both achieve the information-theoretic lower bound on detection
+delay, $\log\gamma/\mathrm{KL}_{\inf}(Q;m)$, asymptotically and uniformly in the
+change-point, under a mild regularity condition on the post-change law -- with no
+dependence on either detector's own long-run behavior under the null, a separate
+question we analyze completely for each: the worst case over the pre-change class
+does not vanish for either detector, since a single sufficiently extreme
+observation already forces a false alarm with probability one, while compact
+support clearing a safe interval we identify, by a strict margin at both ends, is
+necessary and sufficient for individual pre-change laws to avoid this mechanism.
+The two detectors' guarantees are established by independent arguments and differ
+in one precise respect: the online detector's safe interval includes its own
+boundary, where the mixture detector's does not. We lay out a three-tier
+experimental protocol to validate both constructions and a proposed
+boundary-concentrating mixing measure, WiSER-Edge; no simulation has yet been run.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+A recurring task in sequential monitoring is \emph{change-point detection}:
+observations arrive one at a time from a pre-change law, possibly composite, until
+an unknown change-point, after which they follow a post-change law, and the goal is
+to raise an alarm as quickly as possible subject to a constraint on the false-alarm
+rate. The two competing objectives are formalized, respectively, by the
+average run length (ARL) under the pre-change law and by Pollak's worst-case
+conditional average detection delay; a detector is judged by how small a delay it
+can guarantee at a fixed ARL.
+
+A natural way to make this trade-off precise, and to say when a detector is doing
+as well as it possibly could, is to compare the achieved delay against an
+information-theoretic benchmark. For composite, nonparametric pre- and post-change
+classes, the relevant benchmark is governed by $\mathrm{KL}_{\inf}(Q;m)$, the
+one-sided information projection of the post-change law $Q$ onto the pre-change
+class: no ARL-calibrated detector can guarantee a delay smaller than
+$\log\gamma/\mathrm{KL}_{\inf}(Q;m)$ as the ARL target $\gamma\to\infty$. A recent
+line of work \citep{ramramdas2026changedetect} shows that this bound is not merely
+a lower bound: an explicit mixture Shiryaev--Roberts detector matches it exactly,
+for a pre-change class defined by a bound on the mean. This sharp achievability
+result, however, is currently established only under a further assumption of
+bounded support on the observations.
+
+Extending it to a weak-moment pre-change class -- one that permits unbounded
+observations and, in particular, infinite variance -- is not a routine
+generalization. The technical device that makes the bounded-support result go
+through is an almost-sure envelope on the observations at a precise scale, and this
+device is known to fail outright once boundedness is dropped: for some
+finite-variance laws, the sharp constant it would otherwise deliver collapses to a
+trivial value. A different route is needed, and no uniform scale invariance or
+truncation trick repairs the bounded-support argument directly, since any fixed
+truncation level either excludes part of the weak-moment class or reintroduces an
+envelope the class does not actually satisfy. Two applications illustrate why the
+unbounded case matters in practice. An operator monitoring network or
+infrastructure metrics -- latency, inter-arrival times, traffic volume -- for the
+onset of an attack, failure, or congestion event faces measurements that are
+routinely right-skewed and heavy-tailed, with occasional very large values that a
+bounded-support model cannot accommodate and that often carry the most information
+about a regime change. A system monitoring financial returns or realized
+volatility for a shift in distribution faces a classical example of heavy
+tails, sometimes with no finite variance, where a detector calibrated under a
+bounded-support or sub-Gaussian assumption risks a miscalibrated false-alarm rate
+or a badly suboptimal delay exactly when the shift is largest and easiest to
+exploit.
+
+The obstacle, concretely, is that the bounded-support achievability argument
+controls a data-dependent maximum uniformly over its own maximizer, using an
+almost-sure envelope to do so -- and no such envelope exists once the observations
+are only weak-moment bounded. A separate, very recent line of work, developed for
+a different problem -- constructing a confidence interval for the mean of a single
+heavy-tailed distribution -- supplies exactly the missing ingredient: an
+envelope-free, dual representation of the empirical $\mathrm{KL}_{\inf}$ statistic
+under a weak-moment condition, obtained from the convexity of $\mathrm{KL}_{\inf}$
+as a functional of the empirical distribution rather than from any boundedness
+property of the raw data. This device was built for one distribution compared
+against its own mean, not for a two-class, change-point setting with an unknown
+change-point location. We transplant it into the change-point setting and develop
+two detectors around it.
+
+The first, which we call WiSER (Weak-moment Shiryaev--Roberts), mixes this dual
+representation over a region of admissible multipliers, in direct analogy with the
+bounded-support mixture construction, and inherits its exact recursive structure.
+The second, WiSER-Online, replaces the mixture by a single multiplier that is
+adapted online from the data itself, through the same dual representation's
+exp-concavity, using a discounted variant of Online Newton Step; it is
+computationally cheaper, at the cost of guarantees that in places differ from the
+mixture's, including in one case -- long-run behavior under the null on the
+boundary of the safe region -- where the online construction is strictly more
+favorable. Section~\ref{sec:contributions} states our contributions precisely, and
+Section~\ref{sec:related} positions them against the literature summarized above.
+The remainder of the paper is organized as follows. Section~\ref{sec:setting} fixes
+the change-point model and the weak-moment pre-change class.
+Section~\ref{sec:method} develops WiSER: the dual representation, the mixture
+detector it induces, two choices of mixing distribution, its ARL and
+detection-delay guarantees, and its long-run behavior under the null.
+Section~\ref{sec:online} develops WiSER-Online along the same arc. Finally,
+Section~\ref{sec:experiments} lays out a staged experimental protocol, and
+Section~\ref{sec:conclusion} discusses the two constructions' trade-offs and the
+questions that remain open.
+
+\subsection{Contributions}
+\label{sec:contributions}
+
+\begin{enumerate}
+\item \textbf{An envelope-free dual representation for the weak-moment class.} We
+give a dual, variational representation of the one-sided $\mathrm{KL}_{\inf}$
+projection relevant to a mean-capped, weak-moment pre-change class, over a compact,
+convex multiplier region of positive area (Lemma~\ref{lem:RL}). This representation
+requires no almost-sure envelope on the observations, so it accommodates infinite
+variance throughout, and it is the common foundation both detectors below are built
+from.
+
+\item \textbf{WiSER: a mixture detector matching the sharp delay rate under weak
+moments.} We build a mixture Shiryaev--Roberts statistic from this dual
+representation, show it admits an exact, $O(1)$-per-step recursion with no
+windowing over candidate change-points (Proposition~\ref{prop:recursion}), and prove
+it is exactly ARL-calibrated at every threshold (Theorem~\ref{thm:arl}). Its
+worst-case conditional average detection delay matches the information-theoretic
+optimum $\log\gamma/\mathrm{KL}_{\inf}(Q;m)$ asymptotically (Theorem~\ref{thm:delay}),
+under one mild regularity condition on the post-change law and no condition on the
+pre-change class beyond the weak-moment bound itself. The delay result does not
+require the detector's own false-alarm probability to vanish; that question is
+addressed separately below.
+
+\item \textbf{WiSER-Online: a single online-adapted multiplier, at lower cost.} We
+replace the fixed mixture by a single multiplier adapted online through a
+discounted Online Newton Step, and show this preserves ARL calibration
+(Theorem~\ref{thm:arl-online}) and the sharp delay rate, uniformly over every
+possible change-point location (Theorem~\ref{thm:online-tracking}) -- a guarantee
+the mixture obtains differently, since a mixture multiplier carries no memory of
+past data, while an online-adapted one does, and discounting its curvature is what
+restores the needed uniformity.
+
+\item \textbf{A complete characterization of long-run behavior under the null, for
+both detectors.} ARL calibration bounds the \emph{mean} time to a false alarm; it
+does not rule out a false alarm occurring with certainty. We show this stronger
+failure occurs for both detectors whenever the pre-change law places any probability
+mass outside an explicit safe interval determined by the moment bound
+(Theorems~\ref{thm:bigjump}, \ref{thm:boundedescape}, \ref{thm:touchboundary},
+\ref{thm:online-bigjump}, \ref{thm:online-escape}), and that compact support
+clearing this interval is sufficient for safety (Proposition~\ref{prop:safezone},
+Theorem~\ref{thm:online-safezone}), giving a necessary and sufficient
+characterization for each detector (Corollary~\ref{cor:dichotomy} and
+Section~\ref{sec:online-falsealarm}). The two characterizations coincide except at
+the interval's own boundary, which the online detector handles safely and the
+mixture detector does not -- a genuine, not merely cosmetic, difference between the
+two constructions.
+
+\item \textbf{A staged, not-yet-executed experimental protocol.} We propose
+WiSER-Edge, a boundary-concentrating alternative mixing distribution that the
+present theory shows inherits every guarantee of the default uniform mixing
+distribution, WiSER-Unif (Proposition~\ref{prop:q-robust}), and lay out a
+three-tier experimental design (Section~\ref{sec:experiments}) to measure
+WiSER-Online's delay uniformly in the change-point, to compare WiSER-Edge against
+WiSER-Unif at finite sample, and to benchmark all three constructions against
+existing methods. No simulation has been run for the present version of the paper.
+\end{enumerate}
+
+\subsection{Related work}
+\label{sec:related}
+
+\paragraph{A. Classical and information-theoretic sequential change-point
+detection.} CUSUM \citep{page1954}, the Shiryaev--Roberts procedure
+\citep{roberts1966}, and Shiryaev's Bayesian formulation \citep{shiryaev1963} are
+classical answers to Lorden's \citep{lorden1971} and Pollak's \citep{pollak1985}
+minimax criteria under a simple, fully known pre- and post-change law, with exact
+optimality of CUSUM established by \citet{moustakides1986}. \citet{tartakovsky2018}
+extends this line to mixture-based Shiryaev and Shiryaev--Roberts rules, proving
+first-order asymptotic optimality against an unknown post-change parameter -- the
+general mixture principle both WiSER and WiSER-Online instantiate, though neither
+this line nor the classical results above addresses composite, distribution-free
+pre-change classes or a weak-moment information-theoretic benchmark; we build on
+the mixture principle itself, not on any of these optimality guarantees directly.
+
+\paragraph{B. Sharp nonparametric sequential change-point detection.}
+\citet{ramramdas2026changedetect} is the closest predecessor. It establishes a
+$\mathrm{KL}_{\inf}$-based universal lower bound on detection delay for composite
+pre- and post-change classes, and an explicit mixture Shiryaev--Roberts detector
+matching this bound with the exact asymptotic constant $1/\mathrm{KL}_{\inf}(Q;m)$,
+for a pre-change class defined by a bound on the mean together with bounded
+support. WiSER and WiSER-Online establish the same sharp picture for the weak-moment
+class of Assumption~\ref{ass:weakmoment}, which permits unbounded observations and
+infinite variance; we do not claim to introduce the mixture Shiryaev--Roberts
+framework, its ARL-calibration argument, or the general use of
+$\mathrm{KL}_{\inf}$-based delay lower bounds, all of which this precedent already
+establishes in the bounded-support setting. What is new is the extension of the
+sharp achievability result to a distributional class this precedent's own
+envelope-based technique does not cover, together with a second, computationally
+cheaper construction, WiSER-Online, and a complete characterization of both
+detectors' long-run behavior under the null.
+
+\paragraph{C. E-detectors and nonparametric sequential testing.} A separate line of
+work builds nonparametric change detectors directly from e-processes and
+sequential-testing supermartingales: \citet{shin2022edetectors} develop a general
+e-detector framework with nonasymptotic ARL guarantees and near-optimal delay
+bounds in several nonparametric cases; \citet{shekhar2023reducing} reduce sequential
+change detection to sequential estimation via confidence sequences, obtaining an
+ARL guarantee under minimal structural assumptions; \citet{saha2026nonpartitioned}
+extend the e-detector framework to the non-partitioned setting, where pre- and
+post-change laws need not be separated into disjoint classes in advance. Like
+WiSER, none of these requires a parametric post-change model, and the
+supermartingale argument behind WiSER's own ARL calibration (Section~\ref{sec:arl-sketch})
+is an instance of the same general principle underlying e-process-based testing.
+We do not claim this calibration argument is itself new; what distinguishes WiSER
+from this line is its specific weak-moment $\mathrm{KL}_{\inf}$ formulation and its
+sharp Pollak-delay result matching an explicit information-theoretic constant,
+neither of which this line targets.
+
+\paragraph{D. Heavy-tailed mean inference and dual representations.} WiSER's dual
+multiplier device is adapted from very recent work on confidence sequences and
+dual representations for heavy-tailed mean inference. \citet{manole2023martingale}
+show that convex divergences, including $\mathrm{KL}_{\inf}$-type functionals, are
+reverse submartingales with respect to the exchangeable filtration, yielding
+anytime-valid confidence sequences for such divergences without an envelope
+assumption; this reverse-submartingale technique is the general mechanism several
+subsequent weak-moment constructions, including the one below, build on.
+\citet{rana2026minimal} construct a confidence interval for the mean of a single
+distribution under exactly the moment constraint $\mathbb E|X|^{1+\epsilon}\le B$
+used throughout this paper, built from the same moment-constrained
+$\mathrm{KL}_{\inf}$ statistic as the dual representation of
+Section~\ref{sec:klinf}, and improve its anytime interval width using the technique
+of \citet{manole2023martingale}; this is the closest single-distribution
+counterpart of WiSER's dual representation, though it addresses mean estimation for
+one distribution, not detection delay, an ARL constraint, or a two-class
+change-point setting. \citet{wang2023catoni} address the same heavy-tailed
+mean-estimation problem by a different route, a Catoni-style influence-function
+estimator, which does not go through a $\mathrm{KL}_{\inf}$-type dual
+representation; we cite it here as a related but technically distinct construction,
+not as the source of the device this paper transplants. \citet{shekhar2026dual}
+develop a general two-stage recipe for dual representations of constrained minimum
+divergence, generalizing the $K=1$ case underlying $\mathrm{KL}_{\inf}$ to
+higher-dimensional and more general divergences on $[0,1]^K$; their setting is
+distinct from the present weak-moment, real-valued change-point problem, but the
+duality principle is the same one Section~\ref{sec:klinf} specializes.
+
+\paragraph{E. Adaptive betting and online learning.} WiSER-Online's curvature-discounted
+update draws on the online convex optimization literature:
+\citet{hazan2007logarithmic} establish logarithmic-regret guarantees for
+exp-concave losses via Online Newton Step, the base method
+Section~\ref{sec:online-construction} discounts;
+\citet{hazanseshadhri2009,daniely2015strongly,zhang2021dual} develop strongly- and
+adaptively-regretted variants of online convex optimization for changing
+environments, a setting close in spirit to a multiplier that must remain
+responsive after an unknown change-point. \citet{wang2026bankruptcy} show that a
+broad class of testing-by-betting strategies almost surely go bankrupt -- their
+wealth process converges to zero -- under every non-degenerate null distribution.
+Online adaptation and long-run null behavior are both central to WiSER-Online, but
+none of these results directly establishes the long-run behavior of its specific
+Shiryaev--Roberts recursion with discounted curvature: the betting-strategy
+bankruptcy result concerns a different wealth process, without the running-maximum
+structure a change-point stopping rule requires, and the adaptive-regret
+literature does not address false-alarm behavior at all. The characterization in
+Section~\ref{sec:online-falsealarm} is developed independently of this line.
+
+\paragraph{Gap.} Across these five themes, no existing result gives a
+sequential change-point detector, for a composite pre-change class permitting
+infinite variance, that is exactly ARL-calibrated and achieves the sharp,
+information-theoretic Pollak delay rate -- the bounded-support precedent of Theme
+B achieves this rate only under an envelope the weak-moment class does not supply,
+and the e-detector and robust-estimation literatures of Themes C and D do not
+target this sharp constant under this class. This paper closes that gap with two
+independent constructions, a mixture detector and an online-adapted alternative,
+and gives both a complete account of their own long-run behavior under the null,
+which the achievability result alone does not determine.
+
+We now fix notation and the formal change-point model before developing the two
+constructions -- WiSER's mixture detector and its online-learned counterpart,
+WiSER-Online -- that instantiate the strategy sketched above.
+
+\section{Problem Setup}
+\label{sec:setting}
+
+Observations $X_1,X_2,\ldots$ are independent, drawn from a pre-change law $P$ until
+an unknown change-point $k\in\{1,2,\ldots,\infty\}$, after which they are drawn
+independently from a post-change law $Q\neq P$. A detector is a stopping time $T$
+with respect to the natural filtration.
+
+\begin{assumption}[Weak-moment composite classes]
+\label{ass:weakmoment}
+Fix a baseline $m\in\mathbb{R}$, a tail parameter $\epsilon\in(0,1]$, and a bound
+$B>0$. Let $f(y)=|y|^{1+\epsilon}$ and
+\begin{gather*}
+\mathcal{L} = \{\kappa\in\mathcal P(\mathbb R):\ \mathbb E_\kappa f(X)\le B\}, \\
+\mathcal{P}_m = \{P\in\mathcal L:\ \mathbb E_P[X]\le m\}, \\
+\mathcal{Q}_m = \{Q\in\mathcal L:\ \mathbb E_Q[X]> m\}.
+\end{gather*}
+The pre-change law lies in $\mathcal{P}_m$ and the post-change law lies in
+$\mathcal{Q}_m$. When $0<\epsilon<1$, this class permits infinite variance.
+\end{assumption}
+
+\begin{definition}[ARL-calibrated detector and detection delay]
+\label{def:arl-cadd}
+A family of stopping times $\{T_\gamma\}_{\gamma>0}$ is \emph{ARL-calibrated at level
+$\gamma$} if $\inf_{P\in\mathcal{P}_m}\mathbb{E}_{P^\infty}[T_\gamma]\ge\gamma$. For a
+post-change law $Q$, define its \emph{conditional average detection delay} -- the
+criterion due to \citet{pollak1985} -- as
+\[
+C_Q(T) \;=\; \sup_{k\ge1}\ \mathbb{E}_{k,Q}\big[(T-k+1)^+ \,\big|\, T\ge k\big].
+\]
+\end{definition}
+
+With this model in hand, write $\mathrm{KL}_{\inf}(Q;m) :=
+\inf_{P\in\mathcal{P}_m}\mathrm{KL}(Q\|P)$ for the one-sided information projection
+of a post-change law onto the pre-change class. We seek a family of detectors
+$\{T_\gamma\}_{\gamma>0}$, ARL-calibrated at every level, whose worst-case
+conditional average detection delay satisfies
+$\lim_{\gamma\to\infty}C_Q(T_\gamma)/\log\gamma = 1/\mathrm{KL}_{\inf}(Q;m)$ -- the
+information-theoretic optimum -- under Assumption~\ref{ass:weakmoment} alone,
+without assuming bounded support and without an almost-sure envelope on the
+observations.
+
+\section{Mixture-Based WiSER}
+\label{sec:method}
+
+We construct WiSER in three stages. First, we recall the one-sided information
+projection the weak-moment pre-change class induces, and its dual, variational
+representation over a multiplier region (Section~\ref{sec:klinf}). Second, we build
+WiSER's mixture statistic from this dual representation and show it obeys an exact,
+$O(1)$-per-step recursion with no windowing over candidate change-points
+(Section~\ref{sec:recursion}). Finally, we discuss the choice of mixing measure,
+giving two named instantiations -- WiSER-Unif and WiSER-Edge -- that trade
+simplicity against a proposed, as yet untested, efficiency gain
+(Section~\ref{sec:mixing-measure}). All proofs are deferred to Appendix~\ref{app:method}.
+
+\subsection{Dual Representation of the Weak-Moment KL Projection}
+\label{sec:klinf}
+
+For $\nu\in\mathcal P(\mathbb R)$ and $x\in\mathbb R$, define the one-sided
+information projection
+\[
+\mathrm{KL}_{\inf}^L(\nu,x) \;=\; \inf\{\mathrm{KL}(\nu,\kappa):\kappa\in\mathcal L,\
+m(\kappa)\le x\}.
+\]
+This is the projection relevant to a pre-change class capped above in mean:
+$\mathrm{KL}_{\inf}(Q;m)=\mathrm{KL}_{\inf}^L(Q,m)$ for the class $\mathcal P_m$ of
+Assumption~\ref{ass:weakmoment}, since $\mathcal P_m=\{P\in\mathcal L:
+m(P)\le m\}$. For $x\in(-M,M)$ with $M=B^{1/(1+\epsilon)}$, define the multiplier
+region
+\begin{gather*}
+\mathcal R^L(m,B) = \big\{(\lambda_1,\lambda_2)\in[0,\infty)^2:\\
+1+\lambda_1(y-m)-\lambda_2(B-f(y))\ge0 \text{ for every } y\in\mathbb R\big\}.
+\end{gather*}
+Convex duality gives, for $\lambda=(\lambda_1,\lambda_2)\in\mathcal R^L(m,B)$ and
+$e^{g_i(\lambda)}:=1+\lambda_1(X_i-m)-\lambda_2(B-f(X_i))$, the representation
+\[
+n\,\mathrm{KL}_{\inf}^L(\hat\eta_n,m) = \max_{\lambda\in\mathcal R^L(m,B)}
+\sum_{i=1}^n g_i(\lambda)
+\]
+for the empirical distribution $\hat\eta_n$ of any sample from $\mathcal L$, and, for
+every $P\in\mathcal P_m$,
+\[
+\mathbb E_P e^{g_i(\lambda)} = 1+\lambda_1\big(\mathbb E_P[X_i]-m\big) -
+\lambda_2\big(B-\mathbb E_Pf(X_i)\big) \;\le\; 1,
+\]
+since $\lambda_1\ge0$ and $\mathbb E_P[X_i]\le m$ make the first correction term
+nonpositive, and $\lambda_2\ge0$ together with $P\in\mathcal L$ make the second
+nonpositive. Every $P\in\mathcal P_m$ is controlled simultaneously, by the same
+mechanism already used for the bounded-support case, where the analogous betting
+factor is linear in $X_i$ for the same reason, and the composite pre-change class is
+handled with no separate monotonicity or least-favorable-distribution argument.
+
+\begin{lemma}[Compactness and positive area of $\mathcal R^L(m,B)$]
+\label{lem:RL}
+For $m\in(-M,M)$, the set $\mathcal R^L(m,B)$ is a compact, convex subset of
+$[0,\infty)^2$ which contains the origin and has positive area.
+\end{lemma}
+
+The proof is given in Appendix A.1.
+
+\subsection{Mixture Shiryaev--Roberts Detector}
+\label{sec:recursion}
+
+For $1\le k\le n$, define the windowed process $W_{k,n}(\lambda) =
+\prod_{i=k}^n e^{g_i(\lambda)}$ and its mixture over a probability measure $q$ on
+$\mathcal R^L(m,B)$,
+\[
+Z_{k,n} = \int_{\mathcal R^L(m,B)} W_{k,n}(\lambda)\,q(d\lambda).
+\]
+WiSER is the stopping rule built from the resulting generalized mixture
+Shiryaev--Roberts statistic,
+\[
+R_n = \sum_{k=1}^{n} Z_{k,n},
+\qquad
+T_\gamma = \inf\{n\ge1:\ R_n\ge\gamma\}.
+\]
+Tracking each $Z_{k,n}$ separately -- re-integrating over $\mathcal R^L(m,B)$ at
+every step for every active $k$ -- is unnecessary: the sum over $k$, for each
+\emph{fixed} $\lambda$, collapses to a single running scalar via an exact one-step
+recursion.
+
+\begin{proposition}[An exact, $O(1)$-per-point recursive identity]
+\label{prop:recursion}
+For $\lambda\in\mathcal R^L(m,B)$, define $R_n(\lambda) := \sum_{k=1}^n
+W_{k,n}(\lambda)$, so that $R_n=\int_{\mathcal R^L(m,B)} R_n(\lambda)\,q(d\lambda)$ by
+Tonelli's theorem. Then, with $R_0(\lambda):=0$,
+\[
+R_n(\lambda) \;=\; \big(1+R_{n-1}(\lambda)\big)\,e^{g_n(\lambda)}, \qquad n\ge1.
+\]
+\end{proposition}
+
+The proof is given in Appendix A.2.
+
+So the entire statistic $R_n$ -- a sum over \emph{all} $n$ candidate change-points,
+growing without bound -- is recovered exactly from a state of \emph{fixed} size: one
+running scalar $R_n(\lambda)$ per point in a quadrature rule for $q$, updated in
+$O(1)$ time per point per step, with no approximation beyond the quadrature itself
+and no windowing or truncation over $k$ at all. For a quadrature rule
+$\{(\lambda_g,w_g)\}_{g=1}^G$ approximating $q$ ($w_g\ge0$, $\sum_g w_g=1$), this
+reduces $R_n$ to a running weighted sum of $G$ independent scalar recursions, each
+of the form above; Appendix~\ref{app:detailed-alg} gives the full, modular
+pseudocode for both the quadrature construction and this detector loop, so it is
+not repeated here.
+
+Per step, WiSER costs $O(G)$ time and $O(G)$ memory, independent of $n$. The one
+remaining approximation is the usual one for any mixture computed on a computer:
+replacing the continuous integral $\int R_n(\lambda)q(d\lambda)$ by a finite
+quadrature sum; its accuracy depends on the quadrature rule and on $q$ itself, and an
+inaccurate quadrature rule for the \emph{indicator} of $\mathcal R^L(m,B)$ -- one
+missing its boundary edges -- can cost most of the detector's power
+(Section~\ref{sec:experiments}).
+
+\subsection{Choice of Mixing Distribution: WiSER-Unif and WiSER-Edge}
+\label{sec:mixing-measure}
+
+Every result proved so far was stated for $q$ taken to be the uniform probability
+measure on $\mathcal R^L(m,B)$ -- the instantiation we call \textbf{WiSER-Unif}.
+This was never essential.
+
+\begin{proposition}[Robustness of achievability to the choice of $q$]
+\label{prop:q-robust}
+Suppose $q$ has a density $\rho$ with respect to Lebesgue measure on $\mathcal
+R^L(m,B)$, with $\rho\ge c_0>0$ almost everywhere on $\mathcal R^L(m,B)$, for some
+constant $c_0$. Then Proposition~\ref{prop:ach-as} holds verbatim with this $q$ in
+place of the uniform measure, and consequently so does Theorem~\ref{thm:delay} --
+modulo the same hypothesis as before, Assumption~\ref{ass:nondegen}.
+\end{proposition}
+
+The proof is given in Appendix A.3.
+
+So the theory places only a mild restriction on $q$ -- a density bounded below on
+the compact set $\mathcal R^L(m,B)$ -- leaving its choice, within that restriction,
+open to be set on practical grounds. Two considerations point the same way. First,
+Lemma~\ref{lem:expmom}'s proof shows the population dual optimizer $\lambda^Q$ can
+sit on the boundary of $\mathcal R^L(m,B)$, which is exactly the regime
+Tier~1 of the experimental plan (Section~\ref{sec:experiments}) selects to check
+this directly, by distribution. A detector whose mixing measure spreads its mass
+thinly near the boundary of a two-dimensional region is paying a
+quadratic-in-resolution price precisely where the gain from averaging is least
+needed. Second, boundary-concentrating mixtures over a bounded convex parameter set
+are the standard prescription in the universal mixture coding and universal
+portfolio literature -- the Krichevsky--Trofimov and Jeffreys-type priors, which
+concentrate near the boundary of the parameter simplex, are asymptotically minimax
+there for exactly the same reason: the regret of a mixture is governed by how much
+mass it places near whichever point ends up being favored in hindsight.
+
+\begin{openstep}{WiSER-Edge, a boundary-concentrating mixing measure}
+For $\alpha\in(0,1)$, let $q_\alpha$ have density proportional to
+$d(\lambda,\partial\mathcal R^L(m,B))^{-\alpha}$ with respect to Lebesgue measure on
+$\mathcal R^L(m,B)$, where $d(\cdot,\partial\mathcal R^L(m,B))$ is distance to the
+boundary of this two-dimensional region -- integrable for every $\alpha\in(0,1)$,
+since the region is compact with a boundary that is piecewise a finite union of line
+segments and smooth arcs. Mixing $q_\alpha$ with a uniform background component,
+$q=(1-\beta)q_\alpha+\beta\cdot\mathrm{Uniform}$ for some $\beta\in(0,1)$, we call
+\textbf{WiSER-Edge}; its density is bounded below by
+$\beta/\mathrm{Leb}(\mathcal R^L(m,B))>0$ everywhere, so
+Proposition~\ref{prop:q-robust} applies and Theorem~\ref{thm:delay} continues to
+hold for WiSER-Edge exactly as for WiSER-Unif, and its density is bounded above by
+$(1-\beta)C_\alpha\,d(\lambda,\partial\mathcal R^L(m,B))^{-\alpha}+\beta/
+\mathrm{Leb}(\mathcal R^L(m,B))$ with $\alpha\in(0,1)$, so
+Proposition~\ref{prop:safezone} and Corollary~\ref{cor:dichotomy} apply to
+WiSER-Edge too: its long-run false-alarm behaviour is characterized exactly as
+WiSER-Unif's, not merely known to share the same asymptotic delay rate. The
+parameters $\alpha$ and $\beta$ are free to be tuned empirically; whether
+WiSER-Edge actually improves on WiSER-Unif's finite-sample power, and by how much,
+remains to be checked (Section~\ref{sec:experiments}, Tier~2) -- a question about
+power, not about theoretical soundness.
+\end{openstep}
+
+The choice of mixing distribution is not the only practical degree of freedom:
+the moment bound $B$ itself must be calibrated. Lemma~\ref{lem:RL} places
+$\mathcal R^L(m,B)$ inside the box $[0,1/(M+m)]\times[0,1/(B-f(m))]$, with
+$M=B^{1/(1+\epsilon)}$. Both edges of this box are strictly decreasing in $B$, so the
+feasible region $\mathcal R^L(m,B)$ -- and with it the whole set of multipliers
+available to the mixture -- is squeezed by any slack between the assumed bound $B$
+and the true common moment of the pre- and post-change laws, even though a looser
+$B$ only widens, never narrows, the pre-change class $\mathcal P_m$ itself. In
+preliminary simulation (Section~\ref{sec:experiments}), setting $B$ to $1.3\times$
+the true common moment -- a seemingly conservative safety margin -- collapsed the
+estimated $\mathrm{KL}_{\inf}(Q;m)$ to a value indistinguishable from zero even for
+well-separated post-change instances; setting $B$ to $1.05\times$ the true moment
+restored estimates that scale sensibly with mean separation and tail weight.
+
+\begin{proposition}[$B$-calibration sensitivity]
+\label{prop:bsens}
+Let $B_0>0$ be the true common moment bound -- the tightest value for which the
+actual pre- and post-change laws both lie in $\mathcal L$ -- with $m\in(-M_0,M_0)$,
+$M_0=B_0^{1/(1+\epsilon)}$, and write $\mathrm{KL}_{\inf}^{(B)}(Q;m):=
+\max_{\lambda\in\mathcal R^L(m,B)}\mathbb E_Q[g(\lambda;X)]$ for the dual objective of
+Section~\ref{sec:klinf} computed with an assumed bound $B$ in place of $B_0$ in
+$\mathcal R^L(m,B)$, for any $Q$ with $\mathbb E_Qf(X)\le B_0$. Then for every
+$B\ge B_0$,
+\[
+\mathrm{KL}_{\inf}^{(B)}(Q;m) \;\ge\; \frac{B_0-f(m)}{B-f(m)}\cdot
+\mathrm{KL}_{\inf}^{(B_0)}(Q;m).
+\]
+Consequently, WiSER calibrated with $B$ in place of $B_0$ still satisfies
+Theorem~\ref{thm:delay}, with sharp rate $1/\mathrm{KL}_{\inf}^{(B)}(Q;m)$, within a
+factor $(B-f(m))/(B_0-f(m))$ of the rate achievable at the tight bound.
+\end{proposition}
+
+The proof is given in Appendix A.4. The bound degrades mildly whenever $B_0-f(m)$
+is not small -- a loose $B$ then costs no more than a correspondingly loose
+constant -- but degrades fast exactly when $B_0-f(m)$ is itself small, i.e.\ when
+the baseline mean $m$ is already close to exhausting its $(1+\epsilon)$-moment
+budget at the tight bound ($|m|$ close to $M_0$): there, even a modest absolute
+increase in $B$ divides the \emph{guaranteed} rate by a large factor.
+
+As a numerical check of the bound's tightness, we evaluate both sides of
+Proposition~\ref{prop:bsens}'s inequality directly, for $\epsilon=0.5$, $B_0=2$, a
+heavy-tailed post-change law $Q$ with a well-separated mean, and three settings of
+$m$ at increasing fractions of $M_0=B_0^{1/(1+\epsilon)}$ -- $|m|/M_0\in\{0.50,
+0.85, 0.97\}$, so that $B_0-f(m)$ shrinks from $1.29$ to $0.09$. The bound holds, as
+proved, in every case: the actual ratio $\mathrm{KL}_{\inf}^{(B)}(Q;m)/
+\mathrm{KL}_{\inf}^{(B_0)}(Q;m)$ never falls below the proposition's guaranteed
+floor $s=(B_0-f(m))/(B-f(m))$. But the two move apart sharply as $|m|/M_0$ grows:
+at $|m|/M_0=0.50$ the floor is already close to tight ($0.68$ against an actual
+$0.78$ at $B=1.3B_0$), while at $|m|/M_0=0.97$ it is not ($0.13$ against an actual
+$0.85$ at $B=1.3B_0$) -- for this $Q$, the achievable rate barely moves even where
+the proposition's own worst case allows an eight-fold drop. So the bound is a valid
+safety guarantee throughout, but a loose one exactly in the regime it is most meant
+to warn about; the proof's uniform, $\lambda$-independent rescaling is the source of
+this slack, and a sharper, $\lambda$-dependent argument is not pursued here. This
+numerical check does not identify the mechanism behind any specific empirical
+collapse reported elsewhere: a sharp drop at $B=1.3B_0$ for a particular $(Q,m)$
+configuration is consistent with the bound but not explained by it alone, and may
+instead reflect that configuration's own $Q$ sitting close to the edge of $\mathcal
+Q_m$, or a finite-quadrature artifact in how $\mathrm{KL}_{\inf}^{(B)}$ is estimated
+rather than a property of the population quantity itself -- a distinction worth
+checking once the relevant experiment is in hand. What the proposition and this
+check together settle is the qualitative requirement: $B$ should be calibrated as
+tightly as the pre-change class honestly allows, not padded for safety, since
+padding is never beneficial and is, in the regime identified above, provably
+costly.
+
+\subsection{Theoretical Guarantees}
+\label{sec:guarantees}
+
+\begin{theorem}[ARL calibration]
+\label{thm:arl}
+WiSER satisfies $\inf_{P\in\mathcal P_m}\mathbb
+E_{P^\infty}[T_\gamma]\ge\gamma$ for every $\gamma>0$.
+\end{theorem}
+
+The proof is given in Appendix B.2; Section~\ref{sec:arl-sketch} develops the
+supermartingale argument it rests on.
+
+\begin{theorem}[Sharp detection delay]
+\label{thm:delay}
+Under Assumption~\ref{ass:nondegen}, for every $Q\in\mathcal Q_m$ with
+$0<\mathrm{KL}_{\inf}(Q;m)<\infty$,
+\[
+\lim_{\gamma\to\infty} \frac{C_Q(T_\gamma)}{\log\gamma} = \frac{1}{\mathrm{KL}_{\inf}(Q;m)},
+\]
+for WiSER, with a mixing measure $q$ as in Proposition~\ref{prop:q-robust} --
+WiSER-Unif or WiSER-Edge alike.
+\end{theorem}
+
+The proof is given in Appendix B.9; Section~\ref{sec:sharp-delay} develops the lower
+bound and the achievability argument it combines.
+
+\subsubsection{ARL calibration}
+\label{sec:arl-sketch}
+
+Fix $\lambda\in\mathcal R^L(m,B)$. Since $\mathbb E_P e^{g_i(\lambda)}\le1$ for every
+$P\in\mathcal P_m$ (Section~\ref{sec:klinf}), $(W_{1,n}(\lambda))_{n\ge1}$ is a
+nonnegative supermartingale under every $P\in\mathcal P_m$, and averaging over
+$\lambda$ with respect to $q$ preserves this: $(Z_{1,n})_{n\ge1}$, and likewise
+$(Z_{k,n})_{n\ge k}$ for each $k$, are nonnegative supermartingales with
+$\mathbb E_P Z_{k,n}\le1$, under the empty-product convention $Z_{k,k-1}=1$.
+
+\begin{lemma}[$R_n-n$ is a pre-change supermartingale]
+\label{lem:rnmartingale}
+For every $P\in\mathcal P_m$, the process $M_n := R_n-n$, $n\ge0$ (with $R_0=0$), is
+a supermartingale with respect to $\mathcal F_n=\sigma(X_1,\ldots,X_n)$ under
+$\mathbb P_P$, with $M_0=0$.
+\end{lemma}
+
+The proof is given in Appendix B.1. Combined with optional stopping at the bounded
+time $T_\gamma\wedge N$ and a limit $N\to\infty$, this proves Theorem~\ref{thm:arl};
+the full argument is Appendix B.2. This argument needs only that $R_n-n$ is a
+supermartingale, applied via optional stopping at a bounded time, with no explicit
+threshold budget over candidate change-points.
+
+\subsubsection{Sharp detection delay}
+\label{sec:sharp-delay}
+
+\begin{proposition}[Universal lower bound]
+\label{prop:lb}
+For every family $\{T_\gamma\}$ that is ARL-calibrated at every $\gamma>0$ and every
+$Q\in\mathcal Q_m$ with $0<\mathrm{KL}_{\inf}(Q;m)<\infty$,
+\[
+\liminf_{\gamma\to\infty}\frac{C_Q(T_\gamma)}{\log\gamma} \ge
+\frac{1}{\mathrm{KL}_{\inf}(Q;m)}.
+\]
+\end{proposition}
+
+This is the existing universal lower bound for $\mathrm{KL}_{\inf}$-based
+nonparametric change detection, due to \citet{ramramdas2026changedetect}, which
+imposes no condition on the pre-change class beyond compositeness and finiteness of
+the information projection, and so applies to Assumption~\ref{ass:weakmoment}
+without modification. We reuse it here without reproducing its proof; see
+\citet{ramramdas2026changedetect} and the discussion in Section~\ref{sec:related}.
+
+\begin{proposition}[Almost-sure, first-order achievability]
+\label{prop:ach-as}
+Suppose in addition that $Q$ has strict moment slack, $\mathbb E_Q f(X) < B$. Then,
+for every true change-point $\tau\ge1$, almost surely under $\mathbb P_{\tau,Q}$,
+\[
+\limsup_{\gamma\to\infty} \frac{(T_\gamma-\tau+1)^+}{\log\gamma} \;\le\;
+\frac{1}{\mathrm{KL}_{\inf}(Q;m)},
+\]
+for WiSER-Unif.
+\end{proposition}
+
+A first reduction is free of difficulty: since $R_n=\sum_{k=1}^n Z_{k,n}\ge
+Z_{\tau,n}$ for every $n\ge\tau$ and every true change-point $\tau$,
+$T_\gamma\le\inf\{n\ge\tau: Z_{\tau,n}\ge\gamma\}$ pathwise, so achievability reduces
+to the growth of the single window statistic $Z_{\tau,n}$ started exactly at the
+true change-point, with no uniformity over $k$ to arrange separately -- the
+resulting bound is the same for every $\tau$ by stationarity of the post-change
+segment, so it automatically controls Pollak's $\sup_{k\ge1}$. The proof is given in
+Appendix B.3.
+
+Theorem~\ref{thm:delay}, however, asks for the corresponding statement about
+$C_Q(T_\gamma)=\sup_k\mathbb E_{k,Q}[(T_\gamma-k+1)^+\mid T_\gamma\ge k]$, an
+expectation, and almost-sure convergence of a ratio does not by itself give
+convergence of its expectation without a uniform-integrability condition. Closing
+this gap is the content of the rest of this section.
+
+Proposition~\ref{prop:ach-as} shows that, almost surely,
+$\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)\to\mathrm{KL}_{\inf}(Q;m)$ as the window
+length $\ell\to\infty$; this says nothing by itself about \emph{how often}, or by
+how much, the empirical quantity can fall short of its limit at some finite $\ell$,
+which controls the probability of an unusually long delay and hence the
+contribution of rare paths to $\mathbb E[(T_\gamma-\tau+1)^+]$.
+
+This anti-concentration gap can nonetheless be resolved. The obstruction is specific to bounding the lower tail of
+$\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)=\max_{\lambda\in\mathcal
+R^L(m,B)}\frac1\ell\sum_ih_\lambda(X_i)$ \emph{uniformly over the maximizing
+multiplier}, a data-dependent object; convexity and Jensen's inequality control the
+opposite, upper tail, of exactly this kind of quantity at the data-dependent point
+$x=m(\hat\eta_\ell)$, which is why the single-distribution construction we build on
+does not transfer here. But Theorem~\ref{thm:delay} does not actually need control
+of the data-dependent maximizer: it only needs a lower bound on the \emph{value} of
+a maximum, and a maximum is lower-bounded by its value at any one fixed point.
+Evaluating at the \emph{population}, rather than empirical, optimizer removes the
+data-dependence entirely and reduces the problem to an ordinary one-dimensional
+large-deviations statement, for which standard tools apply.
+
+\begin{assumption}[Non-degeneracy of $Q$]
+\label{ass:nondegen}
+$Q$ is absolutely continuous with a density bounded in a neighborhood of every point
+of $\mathbb R$.
+\end{assumption}
+
+This is a mild regularity condition, satisfied by every distribution in the
+benchmark suite of Section~\ref{sec:experiments}, of a different and substantially
+weaker kind than an envelope or boundedness assumption on $X$ itself: it restricts
+the local shape of $Q$, not its support or tail decay.
+
+\begin{lemma}[Population dual optimizer and a fixed-point reduction]
+\label{lem:fixedpoint}
+Write $h_\lambda(x) = \log\big(1+\lambda_1(x-m)-\lambda_2(B-f(x))\big)$ for
+$\lambda\in\mathcal R^L(m,B)$. The dual representation of Section~\ref{sec:klinf}
+holds at the population level too: $\mathrm{KL}_{\inf}^L(Q,m) =
+\max_{\lambda\in\mathcal R^L(m,B)}\mathbb E_Q[h_\lambda(X)]$, attained at some
+$\lambda^Q\in\mathcal R^L(m,B)$. Consequently, writing $I_Q=\mathrm{KL}_{\inf}(Q;m)$,
+for every $\delta>0$ and every $\ell\ge1$,
+\[
+\mathbb P_Q\big(\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m) < I_Q-\delta\big) \;\le\;
+\mathbb P_Q\Big(\frac1\ell\sum_{i=1}^\ell h_{\lambda^Q}(X_i) < I_Q-\delta\Big).
+\]
+\end{lemma}
+
+The proof is given in Appendix B.4.
+
+\begin{lemma}[A finite exponential moment at the population optimizer]
+\label{lem:expmom}
+Let $\lambda^Q=(\lambda_1^Q,\lambda_2^Q)$ be as in Lemma~\ref{lem:fixedpoint}, and
+write $\phi(x)=1+\lambda_1^Q(x-m)-\lambda_2^Q(B-f(x))$, so $h_{\lambda^Q}=\log\phi$.
+Under Assumption~\ref{ass:nondegen}, there is $t_0>0$ with $\mathbb
+E_Q\big[e^{-t\,h_{\lambda^Q}(X)}\big]<\infty$ for every $t\in[0,t_0)$.
+\end{lemma}
+
+The proof is given in Appendix B.5.
+
+\begin{proposition}[Anti-concentration for $\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)$]
+\label{prop:anticonc}
+Under Assumption~\ref{ass:nondegen}, for every $\delta\in(0,I_Q)$ there is
+$c(\delta)>0$, not depending on $\ell$, such that
+\[
+\mathbb P_Q\big(\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m) < I_Q-\delta\big) \;\le\;
+e^{-c(\delta)\,\ell} \qquad\text{for every } \ell\ge1.
+\]
+\end{proposition}
+
+The proof is given in Appendix B.6.
+
+\begin{proposition}[Uniform bound on the unconditional expected overshoot]
+\label{prop:uncond}
+Write $\sigma_Q^2 := \mathrm{Var}_Q\big(h_{\lambda^Q}(X)\big)\in(0,\infty)$. Then
+\[
+\limsup_{\gamma\to\infty}\ \frac1{\log\gamma}\ \sup_{\tau\ge1}\ \mathbb E_{\tau,Q}
+\big[(T_\gamma-\tau+1)^+\big] \;\le\; \frac1{I_Q}.
+\]
+\end{proposition}
+
+The proof is given in Appendix B.7.
+
+Converting Proposition~\ref{prop:uncond}'s unconditional bound into Pollak's
+conditional criterion looks, at first, like it needs separate control, over $\tau$,
+of how often WiSER false-alarms before the true change-point. It does not.
+
+\begin{lemma}[Pollak's criterion inherits Proposition~\ref{prop:uncond}'s bound
+directly]
+\label{lem:conditional-direct}
+For every $\tau\ge1$ and $\gamma>0$ with $\mathbb P_P(T_\gamma\ge\tau)>0$,
+\begin{align*}
+\mathbb P_{\tau,Q}\big((T_\gamma-\tau+1)^+>\ell \,\big|\, T_\gamma\ge\tau\big) &\;\le\;
+\mathbb P_{\tau,Q}\big(\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)<b_\ell(\gamma)\big), \\
+&\qquad \ell\ge1,
+\end{align*}
+where $b_\ell(\gamma)=\big(\log\gamma+2\log(\ell+1)+1\big)/\ell$, the same quantity
+used in Appendix~B.7, uniformly in $\tau$. Consequently $C_Q(T_\gamma)$ obeys the
+same bound as Proposition~\ref{prop:uncond}:
+\[
+\limsup_{\gamma\to\infty}\ \frac{C_Q(T_\gamma)}{\log\gamma} \;\le\; \frac1{I_Q}.
+\]
+\end{lemma}
+
+The proof is given in Appendix B.8. This removes the need for a
+survival-probability argument entirely: the part of the delay that is hard to
+control -- the behaviour of $R_n$ built from post-change data alone -- is
+independent of whether an alarm already fired before $\tau$, so conditioning on
+survival costs nothing. Combining this with Proposition~\ref{prop:lb}'s lower bound
+proves Theorem~\ref{thm:delay}; the short closing argument is Appendix B.9.
+
+\subsubsection{Discussion}
+\label{sec:discussion}
+
+Two consequences of this discussion are worth drawing out. A bounded-support
+mixture Shiryaev--Roberts detector, applied to heavy-tailed data after a naive,
+fixed truncation, is expected to pay a persistent, nonvanishing slowdown rather
+than an unoptimized constant, consistent with the collapse of the bounded-support
+sharp constant once an envelope fails; quantifying this gap against the naive
+baseline is exactly Tier~1 of the experimental plan (Section~\ref{sec:experiments}).
+
+Separately, Proposition~\ref{prop:q-robust} shows the
+theory is indifferent, at the level of the asymptotic rate, between WiSER-Unif and
+any other mixing measure with a density bounded below -- WiSER-Edge included. The
+two can still differ sharply in finite-sample power, which the asymptotic rate does
+not see; this is exactly the gap WiSER-Edge is proposed, but not yet shown, to
+close.
+
+\subsection{Long-Run False-Alarm Behavior}
+\label{sec:falsealarm-decay}
+
+This question is \emph{not} a dependency of Theorem~\ref{thm:delay}:
+Lemma~\ref{lem:conditional-direct} gives its upper bound directly, by an
+independence argument that sidesteps it entirely. We analyze it here as a
+standalone account of WiSER's own long-run behaviour under the null. The question is
+whether $\pi_P(\gamma):=\mathbb P_P(T_\gamma<\infty)$ satisfies $\pi_P(\gamma)\to0$
+as $\gamma\to\infty$, uniformly over $P\in\mathcal P_m$ -- strictly stronger than,
+and not implied by, Theorem~\ref{thm:arl}'s mean bound.
+
+We first explain why naive bounds fail, and what a classical heuristic suggests
+instead. A fixed threshold budget over candidate change-points cannot give
+$\pi_P(\gamma)=O(1/\gamma)$: for positive weights $(w_k)_{k\ge1}$ with
+$\sum_kw_k\le1$, Ville's maximal inequality applied to each nonnegative
+supermartingale $(Z_{k,n})_{n\ge k}$ gives $\pi_P(\gamma)\le\gamma^{-1}\sum_k1/w_k$,
+and Cauchy--Schwarz forces $\sum_k1/w_k=\infty$ for \emph{every} admissible weight
+sequence -- a structural obstruction, not a failure of a particular choice of
+weights. Geometric discounting fares no better: for $\tilde
+R_n:=\sum_{k=1}^n\rho^{n-k}Z_{k,n}$, $\rho\in(0,1)$, the same computation as in
+Lemma~\ref{lem:rnmartingale} gives $\mathbb E_P[\tilde R_{n+1}\mid\mathcal
+F_n]\le\rho\,\tilde R_n+1$, suggestive of boundedness, but $\tilde R_n\le R_n$
+always -- the wrong direction for transferring a maximal inequality to $R_n$.
+Meanwhile, writing $A_i:=e^{g_i(\lambda)}$ so that
+$R_n(\lambda)=(1+R_{n-1}(\lambda))A_n$ (Proposition~\ref{prop:recursion}), Jensen's
+inequality gives $\mathbb E_P[g_1(\lambda)]=\mathbb E_P[\log
+A_1]\le\log\mathbb E_P[A_1]\le0$ for every $\lambda\ne(0,0)$ and non-degenerate
+$P\in\mathcal P_m$ -- a negative-drift multiplicative analogue of the classical
+additive Lindley recursion for a $GI/GI/1$ queue. At any one fixed $\lambda$, this
+drift already bounds $R_n(\lambda)$ at each fixed $n$: the strong law gives
+$\sum_{i=1}^jg_i(\lambda)/j\to\mathbb E_P[g_1(\lambda)]<0$ a.s., so
+$Y_\infty(\lambda):=\sum_{k\ge1}\prod_{i=1}^kA_i$ converges a.s., and
+$R_n(\lambda)\overset{d}{\le}Y_\infty(\lambda)$ for each fixed $n$. But the
+classical theory of this same recursion cuts the other way for $\sup_nR_n(\lambda)$:
+an irreducible positive-recurrent chain on an unbounded state space visits every
+level infinitely often almost surely, which is why a well-calibrated
+Shiryaev--Roberts-type statistic is, classically, certain to eventually cross any
+finite threshold under the null. Reconciling the two needs the mixture over
+$\lambda$, where the drift degenerates only at $\lambda=(0,0)$, and the whole
+composite class $\mathcal P_m$, not one fixed $P$. The three results below confirm
+the second reading unconditionally: $\pi(\gamma)=1$ identically, not
+$\pi(\gamma)\to0$.
+
+Call $y\in\mathbb R$ an \emph{escape point} if some
+$\lambda\in\mathcal R^L(m,B)$ gives the per-step factor
+$h_\lambda(y):=1+\lambda_1(y-m)-\lambda_2(B-f(y))$ a value strictly above $1$.
+
+\begin{lemma}[Escape points]
+\label{lem:escape}
+Fix $m\in(-M,M)$. Then $h_\lambda(y)\le1$ for every $\lambda\in[0,\infty)^2$ and
+every $y\in[-M,m]$. Conversely, for every $y\notin[-M,m]$, some
+$\lambda\in\mathcal R^L(m,B)$ gives $h_\lambda(y)>1$.
+\end{lemma}
+
+The proof is given in Appendix C.1.
+
+\begin{theorem}[WiSER's false-alarm probability does not vanish, unconditionally]
+\label{thm:bigjump}
+Suppose $q$ has a density bounded below on $\mathcal R^L(m,B)$, as in
+Proposition~\ref{prop:q-robust}. If $P\in\mathcal P_m$ has unbounded support --
+$P(|X|>y)>0$ for every $y$ -- then $\mathbb P_P(T_\gamma<\infty)=1$ for every
+$\gamma>0$. Consequently
+\[
+\pi(\gamma) \;:=\; \sup_{P\in\mathcal P_m}\mathbb P_P(T_\gamma<\infty) \;=\; 1
+\qquad\text{for every }\gamma>0,
+\]
+since $\mathcal P_m$ trivially contains unbounded-support laws.
+\end{theorem}
+
+The proof is given in Appendix C.2: a single observation far enough into either tail
+drives $h_\lambda(X_n)$ above any fixed level, simultaneously, over a whole
+$q$-positive-measure neighborhood of $\lambda$, so $R_n$ clears $\gamma$ in that
+one step; the second Borel--Cantelli lemma supplies infinitely many such
+observations almost surely, confirming the heuristic above unconditionally.
+
+Theorem~\ref{thm:bigjump} settles the worst case over the whole class; confining an
+individual $P$'s support to $[-M,m]$ -- where Lemma~\ref{lem:escape} shows no escape
+direction exists -- removes its mechanism entirely, for $q$ whose density does not
+blow up too fast near the degenerate point $\lambda=(0,0)$, a condition WiSER-Unif
+and WiSER-Edge both satisfy.
+
+\begin{proposition}[A deterministic bound for safely-supported $P$, under any
+boundary-regular $q$]
+\label{prop:safezone}
+Let $P\in\mathcal P_m$ have compact support with $\inf(\mathrm{supp}\,P)>-M$ and
+$\sup(\mathrm{supp}\,P)\le m$. Let $q$ have a density $\varrho$ on $\mathcal
+R^L(m,B)$ satisfying $\varrho(\lambda)\le C_q\,d\big(\lambda,\partial\mathcal
+R^L(m,B)\big)^{-\alpha}$ for some finite $C_q$ and some $\alpha\in[0,1)$ -- in
+particular WiSER-Unif ($\alpha=0$) and WiSER-Edge ($\alpha\in(0,1)$ by
+construction). Then there is a finite constant $R^{**}(P,q)$, depending on $P$,
+$q$, $m$, $B$, and $\epsilon$ but not on $n$, such that $R_n\le R^{**}(P,q)$ for
+every $n$ and every sample path. Consequently $\mathbb P_P(T_\gamma<\infty)=0$ for
+every $\gamma>R^{**}(P,q)$.
+\end{proposition}
+
+The proof is given in Appendix C.3, by the reverse mechanism: $h_\lambda(y)\le1$
+throughout $\mathrm{supp}(P)$ bounds $R_n(\lambda)$ deterministically, for every
+$n$, by its own fixed point $R^*(\lambda)$, and that bound stays integrable against
+$q$ because $\mathrm{supp}(P)$ clearing $-M$ by a strict margin keeps
+$\Delta_{\min}:=\min\big(B-f(\inf\mathrm{supp}P),B-f(\sup\mathrm{supp}P)\big)$
+strictly positive, giving $R^*(\lambda)=O(1/\lambda_2)$ near the origin, against a
+feasible region whose boundary curve $\lambda_1=\Phi(\lambda_2)$ satisfies
+$\Phi(\lambda_2)\asymp\lambda_2^{1/(1+\epsilon)}$ there -- so that the extra
+singularity $d(\lambda,\partial)^{-\alpha}\le c\cdot\min(t,1-t)^{-\alpha}
+\lambda_2^{-\alpha/(1+\epsilon)}$ a density like WiSER-Edge's contributes
+(writing $t:=\lambda_1/\Phi(\lambda_2)\in[0,1]$ for position across the cusp at
+height $\lambda_2$) is itself integrable in $t$ exactly because $\alpha<1$, and the
+combined power of $\lambda_2$ remains above $-1$ exactly because $\alpha<1$ too.
+
+A different, multi-step mechanism needs no tail at all: finitely many only
+\emph{mildly} escaping observations, repeated, compound geometrically and suffice
+on their own.
+
+\begin{theorem}[Compact support with escape mass is unsafe too]
+\label{thm:boundedescape}
+Suppose $q$ has a density bounded below on $\mathcal R^L(m,B)$, as in
+Theorem~\ref{thm:bigjump}. If $P\in\mathcal P_m$ satisfies
+$P\big((m,\infty)\cup(-\infty,-M)\big)>0$ -- some probability mass escapes the safe
+zone of Lemma~\ref{lem:escape}, whether or not $\mathrm{supp}(P)$ is unbounded --
+then $\mathbb P_P(T_\gamma<\infty)=1$ for every $\gamma>0$.
+\end{theorem}
+
+The proof is given in Appendix C.4: an escape point $y^*\in\mathrm{supp}(P)$ outside
+$[-M,m]$ (Lemma~\ref{lem:escape}) stays favorable, at some level $1+\eta>1$, on a
+whole product neighborhood $N\times I$ of $(\lambda^*,y^*)$ by continuity; a block of
+$k$ observations landing in $I$ pushes $R_n$ above $(1+\eta)^kq(N)$ regardless of its
+starting value, and chaining disjoint blocks makes this happen almost surely. This
+is exactly the positive-recurrence fact used above -- an irreducible chain with
+negative log-drift still visits every level infinitely often -- made elementary via
+one fixed favorable neighborhood repeated arbitrarily often, with no renewal theory
+needed.
+
+\paragraph{The boundary-touching regime.} One regime sits between
+Theorem~\ref{thm:boundedescape} and Proposition~\ref{prop:safezone}: compact support
+with no mass in $(m,\infty)\cup(-\infty,-M)$ whose infimum nonetheless equals $-M$
+exactly. Neither mechanism transfers: Proposition~\ref{prop:safezone}'s
+integrability argument needs $\Delta_{\min}>0$, which fails exactly here since
+$f(-M)=B$; Theorem~\ref{thm:boundedescape}'s fixed favorable neighborhood does not
+exist at $y=-M$, since Lemma~\ref{lem:escape} gives $h_\lambda(-M)\le1$ for every
+feasible $\lambda$. This regime is resolved below, completely, in the unsafe
+direction -- not a dependency of Theorem~\ref{thm:delay}, whose upper bound is
+established independently by Lemma~\ref{lem:conditional-direct}.
+
+\begin{theorem}[The boundary is never safe]
+\label{thm:touchboundary}
+Suppose $q$ has a density bounded below on $\mathcal R^L(m,B)$, as in
+Theorem~\ref{thm:bigjump}. Let $P\in\mathcal P_m$ have compact support contained in
+$[-M,m]$ with $\inf(\mathrm{supp}\,P)=-M$ exactly -- whether or not $P$ places an
+atom at $-M$ itself. Then $\mathbb P_P(\sup_{n\ge1}R_n=\infty)=1$, and consequently
+$\mathbb P_P(T_\gamma<\infty)=1$ for every $\gamma>0$, exactly as in
+Theorems~\ref{thm:bigjump} and~\ref{thm:boundedescape}.
+\end{theorem}
+
+The proof is given in Appendix C.5. Together with Theorems~\ref{thm:bigjump}
+and~\ref{thm:boundedescape}, it completes the dichotomy left open above.
+
+\begin{corollary}[A complete characterization of safety, for WiSER-Unif and
+WiSER-Edge alike]
+\label{cor:dichotomy}
+Fix any $q$ as in Proposition~\ref{prop:safezone}, with a density bounded below by
+a positive constant (WiSER-Unif and WiSER-Edge both qualify). For $P\in\mathcal
+P_m$, the following are equivalent: $R_n$ is bounded by a finite, $n$-independent
+constant on every sample path, as in Proposition~\ref{prop:safezone}; $\pi_P(\gamma)
+<1$ for some $\gamma$; and $P$ has compact support clearing both endpoints of
+$(-M,m]$ by a strict margin, i.e.\ $\inf(\mathrm{supp}\,P)>-M$ and
+$\sup(\mathrm{supp}\,P)\le m$. Proposition~\ref{prop:safezone}'s hypothesis is not
+merely sufficient for safety: it is necessary -- for \emph{either} mixing measure,
+since Theorems~\ref{thm:bigjump}, \ref{thm:boundedescape}, and
+\ref{thm:touchboundary} only ever assumed a density bounded below, which both share.
+\end{corollary}
+
+Neither earlier argument transfers at $y=-M$: no fixed
+favorable neighborhood exists there (Lemma~\ref{lem:escape} gives
+$h_\lambda(-M)\le1$ for all feasible $\lambda$), and Proposition~\ref{prop:safezone}'s
+own deterministic ceiling $R^*(\lambda)$ diverges as $\lambda_1\to0$ instead of
+staying bounded -- a divergent upper bound only shows that proof strategy fails, not
+that $R_n$ is actually unbounded, so Theorem~\ref{thm:touchboundary} needs a third,
+genuinely different argument. The intuition: a run of $K$ observations landing
+exactly on $-M$ increments $R_n(0,\lambda_2)$ by exactly one at every step and
+occurs, for every $K$, infinitely often almost surely, but this controls only one
+$q$-measure-zero point $\lambda$. Turning it into a mixture-level bound instead
+integrates the per-step gain over a range of $\lambda_1$ shrinking to scale $1/K$
+across a block of length $K$, which produces unbounded growth at a logarithmic rate
+in the block length -- covering every $P$ touching $-M$, atom or not, since the only
+ingredient needed is $P([-M,-M+\delta])>0$ for every $\delta>0$.
+
+\section{WiSER-Online}
+\label{sec:online}
+
+WiSER costs $O(G)$ per step, for a quadrature rule of size $G$ approximating the
+mixing measure $q$ -- fixed in advance, and never updated by the data it processes.
+This section develops a structurally different instantiation, built on a
+\emph{single} multiplier $\hat\lambda_n\in\mathcal R^L(m,B)$ that is itself learned
+online from the data, through the betting function's exp-concavity, in place of
+being averaged over a fixed measure. We call the result \textbf{WiSER-Online}. This
+is a different device from the adaptive mixing measure mentioned as future work in
+Section~\ref{sec:conclusion}: that idea would keep a mixture over many multipliers
+but let the measure $q$ itself track the data as it arrives; WiSER-Online keeps no
+mixture at all, replacing it by one learned point. Everything in this section is
+self-contained, proved independently of that unattempted idea, and confined to this
+section and Appendix~\ref{app:online} -- nothing elsewhere in the paper depends on
+it.
+
+\subsection{Online Multiplier Adaptation}
+\label{sec:online-construction}
+
+Write $z(x):=(x-m,\,f(x)-B)\in\mathbb R^2$, so that $h_\lambda(x)=1+\lambda^\top
+z(x)$ and $g_i(\lambda)=g(\lambda;X_i)$ for $g(\lambda;x):=\log h_\lambda(x)$,
+matching Section~\ref{sec:klinf}'s notation. For fixed $x$, $h_\lambda(x)$ is affine
+in $\lambda$, so $g(\lambda;x)$ is exactly $1$-exp-concave: $e^{g(\lambda;x)}
+=h_\lambda(x)$ is itself affine, hence concave, in $\lambda$ -- equivalently
+$\nabla^2_\lambda g(\lambda;x)=-\nabla_\lambda g(\lambda;x)\nabla_\lambda
+g(\lambda;x)^\top\preceq0$, the standard identity underlying universal portfolio
+selection and online log-loss prediction.
+
+For $\eta>0$ small enough that the set below is nonempty, define the
+$\eta$-interior
+\[
+\mathcal R_\eta^L(m,B) := \big\{\lambda\in\mathcal R^L(m,B): d\big(\lambda,
+\partial\mathcal R^L(m,B)\big)\ge\eta\big\},
+\]
+a compact, convex subset of the interior of $\mathcal R^L(m,B)$, by
+Lemma~\ref{lem:RL}.
+
+\begin{lemma}[Gradient and value bounds on the $\eta$-interior]
+\label{lem:onsgrad}
+For every $\eta>0$ small enough that $\mathcal R_\eta^L(m,B)\ne\emptyset$, there are
+finite constants $c(\eta)>0$, $G(\eta)<\infty$, and $D(\eta)\le
+D:=\mathrm{diam}(\mathcal R^L(m,B))<\infty$ such that, for every $\lambda\in
+\mathcal R_\eta^L(m,B)$ and every $x\in\mathbb R$,
+\[
+h_\lambda(x)\ge c(\eta), \qquad \|\nabla_\lambda g(\lambda;x)\| \le G(\eta),
+\]
+and $\mathrm{diam}\big(\mathcal R_\eta^L(m,B)\big)\le D(\eta)$.
+\end{lemma}
+
+The proof is given in Appendix~\ref{app:online}, D.1.
+
+$\hat\lambda_n$ is produced by Online Newton Step on the losses
+$\ell_n(\lambda):=-g(\lambda;X_n)$, restricted to the convex set $\mathcal
+R_\eta^L(m,B)$, with one modification relative to the textbook update: the
+curvature matrix is \emph{discounted} by a fixed $\beta\in(0,1)$, rather than
+accumulated without bound. The reason is accumulation itself: an undiscounted
+curvature matrix grows like $\Theta(n)$, so the Online-Newton-Step update shrinks
+like $1/n$, and a multiplier that has run since time $1$ needs $\Theta(\tau)$ steps
+to recover from an unfavorable pre-change state by the time a change at $\tau$
+occurs -- a cost that grows without bound as $\tau\to\infty$ and that
+Section~\ref{sec:online-guarantees} shows is exactly what a worst-case-over-$\tau$
+delay guarantee cannot tolerate. Discounting removes the accumulation at its
+source: writing $g_n:=\nabla_\lambda\ell(\hat\lambda_n;X_n)=-z(X_n)/h(\hat\lambda_n;
+X_n)$ and $\gamma_0:=\tfrac12\min\{1,1/(4G(\eta)D(\eta))\}$ for the usual
+exp-concavity constant (Lemma~\ref{lem:onsgrad}),
+\[
+A_n \;=\; \beta A_{n-1} + g_ng_n^\top, \qquad
+\hat\lambda_{n+1} \;=\; \Pi_{\mathcal R_\eta^L(m,B)}\Big(\hat\lambda_n -
+\tfrac1{2\gamma_0}A_n^{-1}g_n\Big), \qquad A_0:=\varepsilon_0I,
+\]
+for a fixed $\varepsilon_0>0$.
+
+\subsection{Detection Statistic}
+\label{sec:online-detection}
+
+Only the curvature is discounted; the detection
+statistic itself accumulates every observation without discarding evidence,
+\[
+\hat R_n := \big(1+\hat R_{n-1}\big)\,h_{\hat\lambda_n}(X_n), \qquad \hat R_0:=0,
+\qquad \hat T_\gamma:=\inf\{n\ge1:\hat R_n\ge\gamma\},
+\]
+so the martingale argument behind ARL calibration (Section~\ref{sec:online-guarantees})
+applies to $\hat R_n$ exactly as it would to the undiscounted construction, unaffected
+by how $\hat\lambda_n$ is produced. This is \textbf{WiSER-Online($\eta,\beta$)}:
+$O(1)$ time and memory per step, with no quadrature, no mixing measure, and no
+second copy of the state -- at the cost of a restriction to $\mathcal R_\eta^L(m,B)$
+rather than the full region, and of Assumption~\ref{ass:nondegen} becoming
+load-bearing here as well as for the mixture, both quantified in
+Section~\ref{sec:online-guarantees}. Writing $\hat Z_{k,n}:=\prod_{i=k}^n
+h_{\hat\lambda_i}(X_i)$ for the single realized sequence $\hat\lambda_k,\ldots,
+\hat\lambda_n$ -- not a mixture over distinct $\lambda$'s, just the tail products of
+one path -- the same telescoping identity as Proposition~\ref{prop:recursion} gives
+$\hat R_n=\sum_{k=1}^n\hat Z_{k,n}$, a fact used only in the proofs below.
+
+\subsection{Theoretical Guarantees}
+\label{sec:online-guarantees}
+
+\begin{theorem}[ARL calibration transfers without modification]
+\label{thm:arl-online}
+For every $\eta>0$, every $\beta\in(0,1)$, and every $\gamma>0$, $\inf_{P\in
+\mathcal P_m}\mathbb E_{P^\infty}[\hat T_\gamma]\ge\gamma$, for WiSER-Online
+($\eta,\beta$).
+\end{theorem}
+
+The proof is given in Appendix~\ref{app:online}, D.2; it reuses
+Lemma~\ref{lem:rnmartingale} and Theorem~\ref{thm:arl}'s optional-stopping argument
+verbatim, with $\hat M_n:=\hat R_n-n$ in place of $M_n:=R_n-n$. The only fact used
+is $\mathbb E_P[h_\lambda(X)]\le1$ for every $\lambda\in\mathcal R^L(m,B)$, every
+$P\in\mathcal P_m$ (Section~\ref{sec:klinf}) -- a bound that holds at
+\emph{every fixed} $\lambda$, including the predictable, data-chosen
+$\hat\lambda_n$, so predictability together with independence of $X_n$ from
+$\mathcal F_{n-1}$ is all the martingale argument needs, regardless of how
+$\hat\lambda_n$ was produced. Crucially, ARL calibration makes no reference to any
+particular change-point $\tau$ at all -- the delay guarantee below is where $\tau$
+enters, and where discounting the curvature earns its keep.
+
+Next, the achieved rate. Write $\mathrm{KL}_{\inf,\eta}^L(Q,m):=
+\max_{\lambda\in\mathcal R_\eta^L(m,B)}\mathbb E_Q[g(\lambda;X)]$, the same one-sided
+projection as Section~\ref{sec:sharp-delay} but maximized over the restricted
+region; the maximum exists by Weierstrass's theorem, using Lemma~\ref{lem:onsgrad}'s
+bound $h_\lambda(x)\ge c(\eta)>0$ for finiteness and concavity (hence continuity) of
+$\lambda\mapsto\mathbb E_Q[g(\lambda;X)]$ on $\mathcal R_\eta^L(m,B)$ -- simpler than
+Lemma~\ref{lem:fixedpoint}'s argument, since $\mathcal R_\eta^L(m,B)$ never
+approaches the degenerate boundary where $h_\lambda$ can vanish. Since $\mathcal
+R_{\eta'}^L(m,B)\subseteq\mathcal R_\eta^L(m,B)$ for $\eta'\ge\eta$,
+$\mathrm{KL}_{\inf,\eta}^L(Q,m)$ is nonincreasing in $\eta$ and bounded above by
+$I_Q:=\mathrm{KL}_{\inf}(Q;m)$.
+
+\begin{lemma}[The $\eta$-restriction cost vanishes as $\eta\to0$]
+\label{lem:etalimit}
+$\mathrm{KL}_{\inf,\eta}^L(Q,m)\to I_Q$ as $\eta\to0^+$.
+\end{lemma}
+
+The proof is given in Appendix~\ref{app:online}, D.3; it uses only that
+$\lambda\mapsto\mathbb E_Q[g(\lambda;X)]$ is concave on $\mathcal R^L(m,B)$ -- an
+expectation of the $1$-exp-concave, hence concave, function $g(\lambda;\cdot)$ --
+and that a convex combination of an interior point with the global maximizer, at
+weight strictly short of the maximizer, stays interior.
+
+Matching Theorem~\ref{thm:delay}'s full statement requires more than an
+almost-sure rate at a single, fixed change-point: it requires a guarantee that is
+uniform over every possible $\tau$ simultaneously, including $\tau$ allowed to grow
+without bound -- Pollak's worst-case criterion, $C_Q(T_\gamma)=\sup_{\tau\ge1}
+\mathbb E_{\tau,Q}[(T_\gamma-\tau+1)^+\mid T_\gamma\ge\tau]$. For WiSER-Unif,
+Lemma~\ref{lem:conditional-direct} gets this uniformity for free, because a
+\emph{fixed} $\lambda$ makes $Z_{\tau,n}(\lambda)=\prod_{i=\tau}^nh_\lambda(X_i)$
+depend only on $X_\tau,\ldots,X_n$: $\lambda$ carries no memory of the data. An
+online-learned multiplier has no such fixed point in general -- $\hat\lambda_i$ for
+$i\ge\tau$ depends on all of $X_1,\ldots,X_{i-1}$ through $A_{i-1}$ -- and it is
+precisely the curvature discounting of Section~\ref{sec:online-construction} that
+restores the needed uniformity, by keeping $A_{i-1}$'s dependence on the distant
+past from growing without bound.
+
+\begin{lemma}[Discounted-curvature regret is uniform in the window's start]
+\label{lem:discregret}
+For every $\beta\in(0,1)$ and every $u\in\mathcal R_\eta^L(m,B)$, every $\tau\ge1$,
+and every $\ell\ge1$,
+\[
+\sum_{n=\tau}^{\tau+\ell-1}\big[\ell(\hat\lambda_n;X_n)-\ell(u;X_n)\big] \;\le\;
+\gamma_0\beta D(\eta)^2\bar A(\beta) \;+\; \frac{G(\eta)^2}{4\gamma_0}\sum_{n=\tau}^{\tau+\ell-1}
+\frac1{\lambda_{\min}(A_n)},
+\]
+where $\bar A(\beta):=\varepsilon_0+G(\eta)^2/(1-\beta)$ bounds $\|A_n\|$ for every
+$n\ge0$. The first term does not depend on $\tau$ or $\ell$.
+\end{lemma}
+
+The proof (Appendix~\ref{app:online}, D.4) is the standard ONS telescoping argument
+applied over the window $[\tau,\tau+\ell-1]$ rather than from time $1$: the
+discount's geometric decay bounds $\|A_n\|$ uniformly in $n$ -- in sharp contrast to
+the undiscounted case's $\|A_n\|=\Theta(n)$ -- so the ``catch-up'' term inherited
+from whatever state $\hat\lambda_\tau,A_{\tau-1}$ happen to be in is bounded by a
+constant depending on $\beta$ alone, however large $\tau$ is. What remains is a
+running cost in $1/\lambda_{\min}(A_n)$, controlled next.
+
+\begin{lemma}[Curvature does not degenerate]
+\label{lem:eigbound}
+Under Assumption~\ref{ass:nondegen}, $\mu(\eta,Q):=\inf_{\lambda\in\mathcal
+R_\eta^L(m,B)}\lambda_{\min}\big(\mathbb E_Q[\nabla g(\lambda;X)\nabla
+g(\lambda;X)^\top]\big)>0$. Consequently, for every $\beta\in(0,1)$ there is
+$n_0(\eta,\beta)<\infty$, not depending on $\tau$ or $Q$ beyond $\mu(\eta,Q)$, such
+that $\lambda_{\min}(A_n)\ge\tfrac12\mu(\eta,Q)/(1-\beta)$ almost surely under
+$\mathbb P_{\tau,Q}$ for every $n\ge\tau+n_0(\eta,\beta)$.
+\end{lemma}
+
+The proof (Appendix~\ref{app:online}, D.5) has two parts. The positivity of
+$\mu(\eta,Q)$ is a compactness argument: $z(x)=(x-m,f(x)-B)$ traces a strictly
+curved path as $x$ ranges over $\mathbb R$ (it is not a line, since $f$ is not
+affine), so for any two points in $Q$'s support not in one exceptional
+configuration, $z$ of them is linearly independent; Assumption~\ref{ass:nondegen}
+rules out $Q$ concentrating on that configuration, and
+$\lambda\mapsto\mathbb E_Q[\nabla g(\lambda;X)\nabla g(\lambda;X)^\top]$ is continuous
+and positive definite at every $\lambda$ in the compact set $\mathcal
+R_\eta^L(m,B)$, hence bounded away from singular. The almost-sure lower bound on
+$\lambda_{\min}(A_n)$ then follows by applying this \emph{conditionally} at each
+step -- $\mathbb E[g_ng_n^\top\mid\mathcal F_{n-1}]\succeq\mu(\eta,Q)I$ surely,
+whatever $\hat\lambda_n$ turns out to be, since it is confined to the same compact
+set -- and summing the resulting matrix supermartingale deviation via a standard
+martingale strong law, using $\|g_n\|\le G(\eta)$ to bound the increments.
+
+\begin{theorem}[WiSER-Online matches the sharp rate, uniformly in $\tau$]
+\label{thm:online-tracking}
+Under Assumption~\ref{ass:nondegen}, fix $\eta>0$ and a schedule $W(\gamma)\to
+\infty$ with $W(\gamma)=o(\log\gamma)$ as $\gamma\to\infty$ (for instance
+$W(\gamma)=\lceil\sqrt{\log\gamma}\rceil$), and run WiSER-Online with
+$\beta(\gamma):=1-1/W(\gamma)$ fixed in advance from $\gamma$ alone. Then
+\[
+\lim_{\gamma\to\infty}\ \sup_{\tau\ge1}\ \bigg|\frac{(\hat T_\gamma-
+\tau+1)^+}{\log\gamma}-\frac1{\mathrm{KL}_{\inf,\eta}^L(Q,m)}\bigg| \;=\; 0
+\qquad\text{a.s.\ under }\mathbb P_{\tau,Q}\text{, for every }\tau.
+\]
+Combined with Lemma~\ref{lem:etalimit}, this recovers Theorem~\ref{thm:delay}'s
+sharp constant $1/I_Q$ as $\eta\to0$, for a single, $O(1)$-per-step, predictable
+multiplier.
+\end{theorem}
+
+The proof (Appendix~\ref{app:online}, D.6) combines Lemmas~\ref{lem:discregret} and
+\ref{lem:eigbound}: for $n\ge\tau+n_0(\eta,\beta(\gamma))$, the running cost term is
+at most $\tfrac{G(\eta)^2}{2\gamma_0\mu(\eta,Q)}(1-\beta(\gamma))=O(1/W(\gamma))$ per
+step, contributing $O(\ell/W(\gamma))$ over a window of length $\ell$; the constant
+catch-up term from Lemma~\ref{lem:discregret} is $O(W(\gamma))$. With $\ell\sim
+\log\gamma/I_Q^\eta$ and $W(\gamma)=o(\log\gamma)$, $W(\gamma)\to\infty$, both
+residuals are $o(\log\gamma)$ -- uniformly in $\tau$, since neither bound ever
+refers to $\tau$.
+
+Theorem~\ref{thm:online-tracking} carries two costs relative to the mixture result
+it matches. Assumption
+\ref{ass:nondegen} is now load-bearing for WiSER-Online in a way it previously was
+not (it was needed before only for the mixture's Theorem~\ref{thm:delay}), and
+Lemma~\ref{lem:eigbound}'s constant $\mu(\eta,Q)$, like $G(\eta)$ and $D(\eta)$, is
+not computed explicitly here. As a check on the mechanism independent of the
+asymptotic argument, the accompanying script \texttt{discregret\_check.py}
+simulates $\lambda_{\min}(A_n)$ under the discounted update across $n$ ranging over
+several orders of magnitude and confirms it stabilizes at a level scaling linearly
+in $W$, not decaying with $n$ -- in contrast to the undiscounted update, whose
+$\lambda_{\min}(A_n)$ grows without bound.
+
+\subsection{Long-Run False-Alarm Behavior}
+\label{sec:online-falsealarm}
+
+Section~\ref{sec:falsealarm-decay} characterizes WiSER-Unif's long-run behaviour
+under the null completely (Corollary~\ref{cor:dichotomy}); WiSER-Online's analogous
+behaviour has not been addressed so far. The mixture's argument integrates over
+$\lambda$, a device unavailable to a single trajectory. The $\eta$-restriction that
+Section~\ref{sec:online-construction} introduces for an unrelated reason -- keeping
+the Online-Newton-Step regret bound well behaved -- turns out to settle two of the
+three regimes of Corollary~\ref{cor:dichotomy} outright, one of them more favorably
+than the mixture, while leaving a genuinely different obstruction in the third.
+
+\begin{lemma}[A uniform margin on the $\eta$-interior]
+\label{lem:online-margin}
+For every $\eta>0$ small enough that $\mathcal R_\eta^L(m,B)\ne\emptyset$, there are
+constants $c_1(\eta),c_2(\eta)>0$ such that every $\lambda=(\lambda_1,\lambda_2)\in
+\mathcal R_\eta^L(m,B)$ satisfies $\lambda_1\ge c_1(\eta)$ and $\lambda_2\ge
+c_2(\eta)$. Consequently
+\[
+\rho(\eta) \;:=\; \sup_{\lambda\in\mathcal R_\eta^L(m,B)}\ \sup_{x\in[-M,m]}
+h_\lambda(x) \;<\; 1, \qquad\qquad
+\psi(x) \;:=\; \inf_{\lambda\in\mathcal R_\eta^L(m,B)} h_\lambda(x) \;\xrightarrow[|x|\to\infty]{}\;\infty.
+\]
+\end{lemma}
+
+The proof is given in Appendix~\ref{app:online}, D.7.
+
+\begin{theorem}[WiSER-Online's false-alarm probability does not vanish on unbounded
+support]
+\label{thm:online-bigjump}
+For every $\eta\in(0,1)$ and $\beta\in(0,1)$, if $P\in\mathcal P_m$ has unbounded
+support, then $\mathbb P_P(\hat T_\gamma<\infty)=1$ for every $\gamma>0$, for
+WiSER-Online$(\eta,\beta)$.
+\end{theorem}
+
+The proof is given in Appendix~\ref{app:online}, D.8: Lemma~\ref{lem:online-margin}
+gives, for every $\gamma$, a level $y_\gamma$ such that $|x|>y_\gamma$ forces
+$h_\lambda(x)>\gamma$ \emph{simultaneously for every} $\lambda\in\mathcal
+R_\eta^L(m,B)$ -- the whole compact set of admissible multipliers is covered at
+once, stronger than the mixture's single favorable neighborhood. Unbounded support
+makes $|X_n|>y_\gamma$ happen infinitely often a.s., and at any such $n$,
+$\hat R_n\ge h_{\hat\lambda_n}(X_n)>\gamma$ regardless of the realized,
+data-dependent $\hat\lambda_n$.
+
+\begin{theorem}[Every compact subset of the safe zone is safe for WiSER-Online,
+boundary included]
+\label{thm:online-safezone}
+For every $\eta\in(0,1)$ and $\beta\in(0,1)$, if $P\in\mathcal P_m$ has
+$\mathrm{supp}(P)\subseteq[-M,m]$ -- whether or not $\inf(\mathrm{supp}\,P)=-M$ --
+then $\hat R_n\le\rho(\eta)/(1-\rho(\eta))$ for every $n$ and every sample path,
+for WiSER-Online$(\eta,\beta)$, with $\rho(\eta)<1$ from Lemma~\ref{lem:online-margin}.
+Consequently $\mathbb P_P(\hat T_\gamma<\infty)=0$ for every
+$\gamma>\rho(\eta)/(1-\rho(\eta))$.
+\end{theorem}
+
+The proof is given in Appendix~\ref{app:online}, D.9: $h_{\hat\lambda_n}(X_n)\le
+\rho(\eta)$ deterministically whenever $X_n\in[-M,m]$, since $\hat\lambda_n\in
+\mathcal R_\eta^L(m,B)$ always, by construction; the recursion
+$\hat R_n=(1+\hat R_{n-1})h_{\hat\lambda_n}(X_n)$ then gives
+$\hat R_n\le\rho(\eta)(1+\hat R_{n-1})$ on every path, whose fixed point is the
+stated bound.
+
+This contrasts sharply with the mixture: Theorem~\ref{thm:touchboundary} shows the
+touching case, $\inf(\mathrm{supp}\,P)=-M$ exactly, is \emph{unsafe} for
+WiSER-Unif: its mixing measure places mass arbitrarily close to the degenerate
+direction $\lambda_1=0$, where $h_{(0,\lambda_2)}(-M)=1$ exactly, and integrating
+over a shrinking range of $\lambda_1$ near $0$ across growing blocks drives the
+mixture statistic up at a logarithmic rate. WiSER-Online never approaches that
+direction: $\hat\lambda_n$ is confined to $\mathcal R_\eta^L(m,B)$ for every $n$, a
+fixed distance $\eta>0$ from $\lambda_1=0$ (and from $\lambda_2=0$), which removes
+the touch-boundary mechanism entirely as a side effect of a restriction introduced
+for an unrelated reason. This is a difference in kind, not merely in constant,
+between the two constructions.
+
+The regime that remains is escape mass: $P$ with
+$P\big((m,\infty)\cup(-\infty,-M)\big)>0$ -- mixture-level Theorem~
+\ref{thm:boundedescape}'s setting. Its proof needs a fixed favorable neighborhood
+$N\times I$ of $(\lambda^*,y^*)$ that is favorable \emph{unconditionally}, since the
+mixture places mass on $N$ independently of the data. WiSER-Online has no such
+standing coverage -- $\hat\lambda_n$ is a single, data-dependent point -- and
+Lemma~\ref{lem:discregret}'s guarantee is, on its face, only an average over a
+window, not a statement about where $\hat\lambda_n$ sits at any individual time.
+The resolution is that the average guarantee is enough, once it is applied
+\emph{on the escape block itself} rather than on the data as a whole, and once the
+discounting is strong enough that its own averaged-in cost cannot outweigh the gain
+a single favorable direction earns throughout that block.
+
+\begin{theorem}[Escape mass is unsafe for WiSER-Online, once discounting is strong
+enough]
+\label{thm:online-escape}
+Let $P\in\mathcal P_m$ satisfy Assumption~\ref{ass:nondegen} and
+$P\big((m,\infty)\cup(-\infty,-M)\big)>0$. For $\eta>0$ small enough, there exist
+$\lambda^*\in\mathcal R_\eta^L(m,B)$, an interval $I$ with $P(I)>0$, and
+$\eta_0>0$, such that $g(\lambda^*;x)\ge\log(1+\eta_0)$ for every $x\in I$. If
+\[
+\beta \;>\; 1 \;-\; \frac{2\gamma_0\,\mu(\eta,P)\,\log(1+\eta_0)}{G(\eta)^2},
+\]
+then for WiSER-Online$(\eta,\beta)$, $\mathbb P_P(\hat T_\gamma<\infty)=1$ for every
+$\gamma>0$.
+\end{theorem}
+
+The proof is given in Appendix~\ref{app:online}, D.10. In outline: fix a window
+$[\sigma,\sigma+K-1]$ starting after the transient $n_0(\eta,\beta)$ of
+Lemma~\ref{lem:eigbound}, and apply Lemma~\ref{lem:discregret} with comparator
+$u=\lambda^*$ \emph{on that window alone}. Lemma~\ref{lem:eigbound}, applied with
+$Q=P$ itself (the same law generates every observation, escape block or not), gives
+a window-independent bound $1/\lambda_{\min}(A_n)\le2(1-\beta)/\mu(\eta,P)$
+throughout, so the regret bound's running-cost term contributes at most
+$C_3(\eta,\beta):=\tfrac{G(\eta)^2(1-\beta)}{2\gamma_0\mu(\eta,P)}$ \emph{per step},
+not accumulating from time $1$. If every observation in the window lands in $I$,
+the comparator's own total gain is at least $K\log(1+\eta_0)$, so
+$\log\hat Z_{\sigma,\sigma+K-1}\ge K\big[\log(1+\eta_0)-C_3(\eta,\beta)\big]-C_1(\eta,\beta)$
+for a constant $C_1$ not depending on $K$ or $\sigma$. The displayed condition on
+$\beta$ makes the bracket strictly positive, so this grows without bound in $K$;
+since a block of $K$ consecutive observations landing in $I$ recurs infinitely
+often almost surely for every fixed $K$ (disjoint windows, i.i.d.\ data,
+Borel--Cantelli, exactly as in Theorem~\ref{thm:boundedescape}'s proof), choosing
+$K$ large enough forces $\hat R_n\ge\hat Z_{\sigma,n}$ above any $\gamma$ at the end
+of some such block.
+
+This result needs no
+modification of WiSER-Online: the same construction of Section~\ref{sec:online-construction}
+suffices, in the parameter regime the displayed threshold identifies. Unlike
+Theorems~\ref{thm:online-bigjump} and~\ref{thm:online-safezone}, which hold for
+every $\eta,\beta\in(0,1)$, Theorem~\ref{thm:online-escape}'s threshold on $\beta$
+depends on $P$ through $\eta_0$ and $\mu(\eta,P)$ -- a real cost of having a single
+trajectory rather than a mixture, not a hidden gap: no fixed $\beta<1$ is
+unconditionally unsafe against \emph{every} escape-mass $P$ simultaneously, since
+$\eta_0$ can be made arbitrarily small by placing the escape mass arbitrarily close
+to the boundary of $[-M,m]$. For any \emph{given} $P$, though, the threshold is
+finite and strictly below $1$, and it is exactly the regime $\beta\to1$ that
+Theorem~\ref{thm:online-tracking} already uses as $\gamma\to\infty$ for the sharp
+delay rate -- so the discounting strong enough to make WiSER-Online asymptotically
+optimal is also strong enough to make it unsafe against every escape-mass null law
+it will ever be run against at that threshold. Together with
+Theorems~\ref{thm:online-bigjump} and~\ref{thm:online-safezone}, this leaves no
+regime of Corollary~\ref{cor:dichotomy}'s dichotomy unaddressed for WiSER-Online.
+
+\section{Experimental Design}
+\label{sec:experiments}
+
+The guarantees of Sections~\ref{sec:method} and~\ref{sec:online} are established
+entirely by proof; no simulation has been run for the present version of the
+paper, and nothing below should be read as a report of completed experiments. This
+section instead lays out a protocol, organized into three tiers by cost and by how
+directly each would test a claim the theory above makes but does not itself
+measure, intended to validate all three constructions -- WiSER-Unif, WiSER-Edge,
+and WiSER-Online -- empirically once executed.
+
+\subsection{Tier 1: WiSER-Online, delay uniform in the change-point}
+\label{sec:experiments-tier1}
+
+Theorem~\ref{thm:online-tracking} is, at present, supported only by the mechanism
+check of Section~\ref{sec:online-construction} -- that discounting keeps
+$\lambda_{\min}(A_n)$ bounded uniformly in $n$ -- not by a measurement of the
+detector's actual delay or ARL. This is the most direct gap to close, and the
+cheapest: a small, targeted experiment, not the full benchmark of Tier~3.
+
+\begin{itemize}
+\item \emph{Distributions.} Reuse a small representative subset spanning the tail
+shapes of the Tier~3 suite below -- e.g.\ a Pareto, a Student-$t$, and one
+one-sided instance whose dual optimum is expected to sit on the boundary of
+$\mathcal R^L(m,B)$ (a shifted lognormal or Fr\'echet) -- rather than all eighteen.
+\item \emph{What is new relative to WiSER-Unif.} Report, for WiSER-Online, the
+same ratio of empirical delay to $\log\gamma/\mathrm{KL}_{\inf}(Q;m)$ as for
+WiSER-Unif, \emph{and}, on top of that, vary the change-point $\tau$ itself (e.g.\
+$\tau\in\{10,10^3,5\times10^4\}$) on a fixed distribution: Theorem~\ref{thm:online-tracking}'s
+guarantee is uniform in $\tau$, a property a fixed-$\tau$ experiment cannot probe,
+so varying $\tau$ directly is necessary to see it.
+\item \emph{Free parameter to fix before running.} The discount schedule
+$W(\gamma)$: pick one explicit choice satisfying $W(\gamma)\to\infty$,
+$W(\gamma)=o(\log\gamma)$ (e.g.\ $W(\gamma)=\sqrt{\log\gamma}$), and report it in
+the caption, since Theorem~\ref{thm:online-tracking} holds for the whole family but
+a concrete run needs one member of it.
+\end{itemize}
+
+\subsection{Tier 2: WiSER-Edge against WiSER-Unif at finite sample}
+\label{sec:experiments-tier2}
+
+Since Proposition~\ref{prop:q-robust} leaves WiSER-Unif and WiSER-Edge
+asymptotically indistinguishable, the experiment that would actually resolve
+Section~\ref{sec:mixing-measure}'s open proposal is a finite-sample one, and a
+narrow one: at fixed, moderate $\gamma$ -- not the large-$\gamma$ regime where the
+two are expected to agree -- compare empirical delay for WiSER-Edge against
+WiSER-Unif across a grid of $(\alpha,\beta)$, restricted to instances whose dual
+optimum sits on the boundary of $\mathcal R^L(m,B)$ (the one-sided cases
+identified in Tier~1), since that is exactly where WiSER-Edge is expected to help,
+if it helps at all. This tier needs no new baseline and no benchmark suite beyond
+the handful of boundary-optimum instances already selected for Tier~1.
+
+\subsection{Tier 3: full benchmark protocol}
+\label{sec:experiments-full}
+
+\paragraph{Benchmark distributions.} Eighteen heavy-tailed distributions already
+used to benchmark weak-moment confidence intervals in the single-distribution
+setting -- Pareto, Student-$t$, lognormal, Lomax, Fr\'echet, Burr~XII, and a
+contaminated normal distribution, ten with infinite variance.
+
+\paragraph{Change-point instances.} For each pre-change distribution, fixed at a
+baseline mean $m$, construct post-change instances $Q$ at several values of the
+mean shift, so that $\mathrm{KL}_{\inf}(Q;m)$ ranges over a grid from small to
+large, and, at a representative subset, inject the change at several positions $k$
+relative to the total run length, to probe whether the empirical delay is uniform
+in $k$ as Pollak's criterion requires -- the same question Tier~1 already probes
+directly for WiSER-Online, here extended across the full suite.
+
+\paragraph{Baselines.}
+\begin{itemize}
+\item A Gaussian-calibrated CUSUM or Shiryaev--Roberts detector, as a misspecified
+baseline.
+\item The bounded-support mixture Shiryaev--Roberts detector after naive, fixed
+truncation, to isolate the gain from avoiding truncation.
+\item A representative robust change-detection method from the heavy-tailed,
+clipped- or Catoni-type literature.
+\item WiSER-Unif, WiSER-Edge, and WiSER-Online.
+\end{itemize}
+
+\paragraph{Metrics and protocol.} For each method and configuration, estimate the
+empirical average run length under the pre-change law and the empirical
+conditional average detection delay under each post-change instance, over several
+hundred independent paths, at a grid of thresholds calibrating each method to a
+common target ARL. The primary comparison is the ratio of empirical delay to
+$\log\gamma/\mathrm{KL}_{\inf}(Q;m)$, as a function of $\gamma$.
+
+\paragraph{Ordering.} Tier~1 and Tier~2 are each small enough to run before
+committing to Tier~3, and each closes a specific, currently-open empirical gap;
+Tier~3 is the comprehensive comparison appropriate once both have given a result
+worth placing in a full benchmark.
+
+\paragraph{No simulation is proposed for the boundary-touching regime.}
+Theorem~\ref{thm:touchboundary} (Section~\ref{sec:falsealarm-decay}) already
+resolves, in the unsafe direction and by proof rather than simulation, the one
+regime Theorem~\ref{thm:boundedescape} left open:
+compact-support $P\in\mathcal P_m$ with no mass outside $(-M,m]$ whose infimum still
+touches $-M$ exactly. A proof being available, no simulation protocol is proposed
+for it here; the discussion following the theorem instead reports a direct check of
+the mechanism from the closed-form formulas themselves -- the per-$\lambda$
+deterministic ceiling diverging as $\lambda_1\to0$ precisely in this regime -- rather
+than from simulating the detector's long-run path, which the slow,
+logarithmic-in-the-block-length rate identified in the proof would make numerically
+delicate in any case.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper studies sequential change-point detection for a composite pre-change
+class defined only by a weak-moment condition, which permits unbounded
+observations and infinite variance -- a setting the sharp, information-theoretic
+achievability results available for bounded-support classes do not cover. We
+develop two detectors for this setting, built from a common dual representation of
+the weak-moment $\mathrm{KL}_{\inf}$ projection. WiSER mixes this representation
+over a region of admissible multipliers, in direct analogy with the bounded-support
+mixture construction it extends. WiSER-Online replaces the mixture by a single
+multiplier adapted online through a discounted Online Newton Step, at lower
+computational cost.
+
+Both detectors are exactly ARL-calibrated at every threshold, and both achieve the
+sharp, information-theoretic Pollak detection-delay rate asymptotically -- WiSER
+under one mild regularity condition on the post-change law
+(Theorem~\ref{thm:delay}), WiSER-Online under the same condition and uniformly over
+every possible change-point location (Theorem~\ref{thm:online-tracking}), the
+latter guarantee resting specifically on discounting the curvature an
+online-adapted multiplier would otherwise accumulate without bound. Neither delay
+result requires the detector's own long-run false-alarm probability to vanish; we
+analyze that separate question for both detectors completely, obtaining the same
+qualitative dichotomy in each case -- compact pre-change support clearing a safe
+interval, determined by the moment bound, is necessary and sufficient for the
+detector's running statistic to stay almost-surely bounded -- but with one
+substantive difference between them: the mixture detector is unsafe exactly on the
+boundary of this interval (Theorem~\ref{thm:touchboundary}), while WiSER-Online
+remains safe there, a side effect of the same restriction to an interior region
+that its delay guarantee already requires (Theorem~\ref{thm:online-safezone}).
+
+Two trade-offs are worth stating plainly. First, WiSER-Online's sharp delay rate
+and its safety against escape mass both ultimately rest on the discount parameter
+approaching the regime $\beta\to1$; the paper does not claim a single fixed
+discount schedule is simultaneously rate-optimal and safe against every pre-change
+law. Second, WiSER-Edge, a boundary-concentrating alternative to the default
+uniform mixing distribution WiSER-Unif, is shown to inherit every guarantee proved
+for WiSER-Unif, but whether it improves finite-sample power -- the reason it is
+proposed -- has not been tested; Section~\ref{sec:experiments} lays out the
+experiment that would settle this, along with the broader empirical validation
+neither detector has yet received.
+
+Beyond empirical validation, two directions remain genuinely open. Letting the
+mixing measure itself adapt to the data as it arrives, rather than staying fixed or
+being replaced by a single point, is a different construction from both WiSER and
+WiSER-Online that the present theory does not address. Extending either detector to
+multiple simultaneous change-points or to vector-valued observations is a further
+unexplored direction.
+
+\bibliographystyle{plainnat}
+\begin{thebibliography}{99}
+
+\bibitem[Page(1954)]{page1954} E.~S. Page. Continuous inspection schemes.
+\textit{Biometrika}, 41:100--115, 1954.
+
+\bibitem[Shiryaev(1963)]{shiryaev1963} A.~N. Shiryaev. On optimum methods in
+quickest detection problems. \textit{Theory of Probability and Its Applications},
+8(1):22--46, 1963.
+
+\bibitem[Roberts(1966)]{roberts1966} S.~W. Roberts. A comparison of some control
+chart procedures. \textit{Technometrics}, 8(3):411--430, 1966.
+
+\bibitem[Lorden(1971)]{lorden1971} G.~Lorden. Procedures for reacting to a change
+in distribution. \textit{Annals of Mathematical Statistics}, 42(6):1897--1908,
+1971.
+
+\bibitem[Pollak(1985)]{pollak1985} M.~Pollak. Optimal detection of a change in
+distribution. \textit{Annals of Statistics}, 13(1):206--227, 1985.
+
+\bibitem[Moustakides(1986)]{moustakides1986} G.~V. Moustakides. Optimal stopping
+times for detecting changes in distributions. \textit{Annals of Statistics},
+14(4):1379--1387, 1986.
+
+\bibitem[Tartakovsky(2018)]{tartakovsky2018} A.~G. Tartakovsky. Asymptotic
+optimality of mixture rules for detecting changes in general stochastic models.
+\textit{arXiv:1807.08980}, 2018.
+
+\bibitem[Shin et~al.(2023)]{shin2022edetectors} J.~Shin, A.~Ramdas, and
+A.~Rinaldo. E-detectors: a nonparametric framework for sequential change
+detection. \textit{New England Journal of Statistics in Data Science}, 2023.
+Also \textit{arXiv:2203.03532}, 2022.
+
+\bibitem[Shekhar and Ramdas(2023)]{shekhar2023reducing} S.~Shekhar and
+A.~Ramdas. Reducing sequential change detection to sequential estimation.
+\textit{arXiv:2309.09111}, 2023.
+
+\bibitem[Saha and Ramdas(2026)]{saha2026nonpartitioned} A.~Saha and A.~Ramdas.
+Non-partitioned e-detectors for nonparametric sequential change detection.
+\textit{arXiv:2607.28322}, 2026.
+
+\bibitem[Ram and Ramdas(2026)]{ramramdas2026changedetect} A.~Ram and A.~Ramdas.
+Asymptotically optimal sequential change detection for bounded means.
+\textit{arXiv:2602.05272}, 2026.
+
+\bibitem[Wang and Ramdas(2023)]{wang2023catoni} H.~Wang and A.~Ramdas.
+Catoni-style confidence sequences for heavy-tailed mean estimation.
+\textit{Stochastic Processes and their Applications}, 2023.
+
+\bibitem[Manole and Ramdas(2023)]{manole2023martingale} T.~Manole and
+A.~Ramdas. Martingale methods for sequential estimation of convex functionals
+and divergences. \textit{arXiv:2103.09267}, 2023.
+
+\bibitem[Rana et~al.(2026)]{rana2026minimal} A.~Rana, S.~Ravichandran~Iyer,
+V.~Deep, and S.~Juneja. Minimal confidence interval for heavy-tailed means.
+\textit{arXiv:2611.36050}, 2026.
+
+\bibitem[Shekhar and Agrawal(2026)]{shekhar2026dual} S.~Shekhar and
+S.~Agrawal. Dual representation of minimum divergence under integral
+constraints. \textit{arXiv:2603.21027}, 2026.
+
+\bibitem[Wang et~al.(2026)]{wang2026bankruptcy} H.~Wang, S.~Agrawal, and
+A.~Ramdas. Almost sure null bankruptcy of testing-by-betting strategies.
+\textit{Proceedings of the 39th Annual Conference on Learning Theory (COLT)},
+PMLR 336:6622--6650, 2026. Also \textit{arXiv:2602.08888}.
+
+\bibitem[Hazan et~al.(2007)]{hazan2007logarithmic} E.~Hazan, A.~Agarwal, and
+S.~Kale. Logarithmic regret algorithms for online convex optimization.
+\textit{Machine Learning}, 69(2--3):169--192, 2007.
+
+\bibitem[Hazan and Seshadhri(2009)]{hazanseshadhri2009} E.~Hazan and
+C.~Seshadhri. Efficient learning algorithms for changing environments. In
+\textit{Proceedings of the 26th International Conference on Machine Learning
+(ICML)}, pages 393--400, 2009.
+
+\bibitem[Daniely et~al.(2015)]{daniely2015strongly} A.~Daniely, A.~Gonen, and
+S.~Shalev-Shwartz. Strongly adaptive online learning. In \textit{Proceedings of
+the 32nd International Conference on Machine Learning (ICML)}, PMLR 37:1405--1411,
+2015.
+
+\bibitem[Zhang et~al.(2021)]{zhang2021dual} L.~Zhang, G.~Wang, W.-W.~Tu, W.~Jiang,
+and Z.-H.~Zhou. Dual adaptivity: a universal algorithm for minimizing the adaptive
+regret of convex functions. In \textit{Advances in Neural Information Processing
+Systems 34 (NeurIPS)}, 2021.
+
+\end{thebibliography}
+
+\appendix
+
+\section*{Appendix}
+This appendix contains the proofs omitted from the main text, organized by the two
+methodological sections they support: Appendices~\ref{app:method}--\ref{app:falsealarm}
+establish the results of Section~\ref{sec:method} (Mixture-Based WiSER), and
+Appendix~\ref{app:online} establishes those of Section~\ref{sec:online}
+(WiSER-Online), including its long-run false-alarm behaviour. Appendix~
+\ref{app:detailed-alg} gives a modular pseudocode specification shared by both
+constructions. Unless stated otherwise, notation matches the main text.
+
+\subsection*{Contents}
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Item & Page \\
+\midrule
+\multicolumn{2}{l}{\emph{Mixture-Based WiSER (Section~\ref{sec:method})}} \\
+Appendix~\ref{app:method}: Proofs for Section~\ref{sec:method} (WiSER's construction) & \pageref{app:method} \\
+Appendix~\ref{app:guarantees}: Proofs for Section~\ref{sec:guarantees} (Theoretical guarantees) & \pageref{app:guarantees} \\
+Appendix~\ref{app:falsealarm}: Proofs for Section~\ref{sec:falsealarm-decay} (Long-run false-alarm behaviour) & \pageref{app:falsealarm} \\
+\addlinespace
+\multicolumn{2}{l}{\emph{WiSER-Online (Section~\ref{sec:online})}} \\
+Appendix~\ref{app:online}: Proofs for Section~\ref{sec:online} (construction, guarantees, and false-alarm behaviour) & \pageref{app:online} \\
+\addlinespace
+\multicolumn{2}{l}{\emph{Shared}} \\
+Appendix~\ref{app:detailed-alg}: Detailed Algorithms & \pageref{app:detailed-alg} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Proofs for Section~\ref{sec:method} (WiSER's construction)}
+\label{app:method}
+
+\subsection{Proof of Lemma~\ref{lem:RL} (Compactness and positive area of $\mathcal R^L(m,B)$)}
+
+\begin{proof}
+For each fixed $y$, $1+\lambda_1(y-m)-\lambda_2(B-f(y))\ge0$ is affine in
+$(\lambda_1,\lambda_2)$, so $\mathcal R^L(m,B)$, an intersection of closed
+half-planes with $[0,\infty)^2$, is closed and convex, and contains the origin
+(where every constraint reads $1\ge0$).
+
+For boundedness, $y=-M$ gives $1-\lambda_1(M+m)\ge0$ (using $f(-M)=f(M)=B$), so
+$\lambda_1\le1/(M+m)$ since $M+m>0$; $y=m$ gives $\lambda_2\le1/(B-f(m))$ since
+$B-f(m)>0$ because $|m|<M$. So $\mathcal R^L(m,B)\subseteq[0,1/(M+m)]\times
+[0,1/(B-f(m))]$, hence compact.
+
+For positive area: $|y|-f(y)\le1$ for every $y$ (if $|y|\ge1$, $f(y)\ge|y|$; if
+$|y|<1$, $f(y)\ge0$), so for $0\le\lambda_1\le\lambda_2\le(B+|m|+1)^{-1}$,
+\[
+1+\lambda_1(y-m)-\lambda_2(B-f(y)) \;\ge\; 1-\lambda_2\big(|y-m|+B-f(y)\big)
+\;\ge\; 1-\lambda_2(B+|m|+1) \;\ge\; 0,
+\]
+using $|y-m|\le|y|+|m|$. The triangle this describes has area
+$\tfrac12(B+|m|+1)^{-2}>0$ and lies in $\mathcal R^L(m,B)$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:recursion} (An exact, $O(1)$-per-point recursive identity)}
+
+\begin{proof}
+For $k\le n-1$, $W_{k,n}(\lambda)=W_{k,n-1}(\lambda)\,e^{g_n(\lambda)}$ directly from
+the definition $W_{k,n}(\lambda)=\prod_{i=k}^n e^{g_i(\lambda)}$, so
+$\sum_{k=1}^{n-1}W_{k,n}(\lambda) = e^{g_n(\lambda)}\sum_{k=1}^{n-1}W_{k,n-1}(\lambda)
+= e^{g_n(\lambda)}R_{n-1}(\lambda)$. Adding the $k=n$ term, $W_{n,n}(\lambda) =
+e^{g_n(\lambda)}$, gives $R_n(\lambda) = e^{g_n(\lambda)}R_{n-1}(\lambda) +
+e^{g_n(\lambda)} = (1+R_{n-1}(\lambda))\,e^{g_n(\lambda)}$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:q-robust} (Robustness of achievability to the choice of $q$)}
+
+\begin{proof}
+The only place Proposition~\ref{prop:ach-as}'s proof (Appendix B.3) uses the
+specific choice of $q$ is Step~1, where $q(N_\ell)=(\ell+1)^{-2}$ exactly for
+uniform $q$. For $q$ with density bounded below by $c_0$,
+$q(N_\ell)\ge c_0\,\mathrm{Leb}(N_\ell)=c_0(\ell+1)^{-2}\mathrm{Leb}(\mathcal
+R^L(m,B))$ -- the same order in $\ell$, with a different constant -- which only adds
+an $O(1)$ shift to \eqref{eq:mix-vs-max}, not affecting Step~3's conclusion since
+$O(1)=o(\ell)$. Steps~2 and~3, and every later result built on
+Proposition~\ref{prop:ach-as}, do not reference $q$ at all: $\mathrm{KL}_{\inf}(Q;m)$,
+$\lambda^Q$, and $c(\delta)$ are population quantities.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:bsens} ($B$-calibration sensitivity)}
+
+\begin{proof}
+Write $p=1+\epsilon$, $p'=(1+\epsilon)/\epsilon$, and, for $\lambda_2>0$,
+$\Phi_B(\lambda):=\inf_yh_\lambda(y)=1-\lambda_1m-\lambda_2B-
+\kappa_\epsilon\lambda_1^{p'}\lambda_2^{-p'/p}$ (Appendix C.1's proof), so
+$\mathcal R^L(m,B)=\{\lambda\ge0:\Phi_B(\lambda)\ge0\}$.
+
+Fix $\lambda\in\mathcal R^L(m,B_0)$ and set $s:=(B_0-f(m))/(B-f(m))\in(0,1]$ for
+$B\ge B_0$. The claim $s\lambda\in\mathcal R^L(m,B)$ is immediate if
+$\lambda=(0,0)$; otherwise, since $p'-p'/p=1$,
+\[
+\Phi_B(s\lambda) \;=\; 1-s\Big[\lambda_1m+\lambda_2B_0+\kappa_\epsilon\lambda_1^{p'}
+\lambda_2^{-p'/p}\Big]-s\lambda_2(B-B_0) \;\ge\; (1-s)-s\lambda_2(B-B_0),
+\]
+using $\Phi_{B_0}(\lambda)\ge0$. By Lemma~\ref{lem:RL}, $\lambda_2\le1/(B_0-f(m))$,
+so $s\lambda_2(B-B_0)\le(B-B_0)/(B-f(m))=1-s$, giving $\Phi_B(s\lambda)\ge0$.
+
+For every $x$, $h_{s\lambda}(x)=s\,h_\lambda(x)+(1-s)$, a convex combination of
+$h_\lambda(x)$ and $1$, so concavity of $\log$ gives $g(s\lambda;x)\ge
+s\,g(\lambda;x)$, hence $\mathbb E_Q[g(s\lambda;X)]\ge s\,\mathbb
+E_Q[g(\lambda;X)]$ for every $Q$. Taking $\lambda=\lambda^{Q,B_0}$ attaining
+$\mathrm{KL}_{\inf}^{(B_0)}(Q;m)$ (Lemma~\ref{lem:fixedpoint}),
+\[
+\mathrm{KL}_{\inf}^{(B)}(Q;m) \;\ge\; \mathbb E_Q\big[g(s\lambda^{Q,B_0};X)\big] \;\ge\;
+s\,\mathrm{KL}_{\inf}^{(B_0)}(Q;m),
+\]
+which is the claim.
+\end{proof}
+
+\section{Proofs for Section~\ref{sec:guarantees} (Guarantees)}
+\label{app:guarantees}
+
+\subsection{Proof of Lemma~\ref{lem:rnmartingale} ($R_n-n$ is a pre-change supermartingale)}
+
+\begin{proof}
+Fix $n\ge0$, $1\le k\le n$. Since $W_{k,n}(\lambda)$ is $\mathcal F_n$-measurable and
+$X_{n+1}\perp\mathcal F_n$ under $\mathbb P_P$, Tonelli's theorem and
+$\mathbb E_P[e^{g_{n+1}(\lambda)}]\le1$ give $\mathbb E_P[Z_{k,n+1}\mid\mathcal
+F_n]\le Z_{k,n}$. For $k=n+1$, $Z_{n+1,n+1}$ is independent of $\mathcal F_n$, so
+$\mathbb E_P[Z_{n+1,n+1}\mid\mathcal F_n]\le1$. Summing over $k=1,\ldots,n+1$,
+$\mathbb E_P[R_{n+1}\mid\mathcal F_n]\le R_n+1$, i.e.\ $\mathbb
+E_P[M_{n+1}\mid\mathcal F_n]\le M_n$, with $M_0=0$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:arl} (ARL calibration)}
+
+\begin{proof}
+Fix $P\in\mathcal P_m$, $\gamma>0$. For $N\ge1$, $T_\gamma\wedge N$ is bounded, so
+optional stopping applied to $M_n=R_n-n$ (Lemma~\ref{lem:rnmartingale}) gives
+$\mathbb E_P[T_\gamma\wedge N]\ge\mathbb E_P[R_{T_\gamma\wedge N}]\ge
+\gamma\,\mathbb P_P(T_\gamma\le N)$, since $R_{T_\gamma\wedge N}\ge\gamma$ on
+$\{T_\gamma\le N\}$ and $\ge0$ otherwise. Letting $N\to\infty$ gives $\mathbb
+E_P[T_\gamma]\ge\gamma\,\mathbb P_P(T_\gamma<\infty)$ (with $\mathbb
+E_P[T_\gamma]:=\infty$ if $\mathbb P_P(T_\gamma=\infty)>0$), which gives $\mathbb
+E_P[T_\gamma]\ge\gamma$ whether or not $\mathbb P_P(T_\gamma<\infty)=1$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:ach-as} (Almost-sure, first-order achievability)}
+
+\begin{proof}
+Fix $\tau\ge1$ and work under $\mathbb P_{\tau,Q}$, so that
+$X_\tau,X_{\tau+1},\ldots$ are i.i.d.\ $Q$. For $\ell\ge1$ let $\hat\eta_\ell$ denote
+the empirical distribution of $X_\tau,\ldots,X_{\tau+\ell-1}$, and write
+\begin{gather*}
+W_\ell(\lambda)=W_{\tau,\tau+\ell-1}(\lambda)=\prod_{i=\tau}^{\tau+\ell-1}
+e^{g_i(\lambda)}, \\
+Z_\ell=Z_{\tau,\tau+\ell-1}=\int_{\mathcal R^L(m,B)}
+W_\ell(\lambda)\,q(d\lambda).
+\end{gather*}
+
+\emph{Step 1: mixture-versus-maximum.} Let $\lambda_\ell^*\in\mathcal R^L(m,B)=:K$
+attain $\max_\lambda\log W_\ell(\lambda)=\ell\,\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)$
+(exists by Lemma~\ref{lem:RL}), and let $q$ be uniform on $K$ (WiSER-Unif). The set
+$N_\ell:=\{\frac{\ell}{\ell+1}\lambda_\ell^*+\frac1{\ell+1}\lambda:\lambda\in K\}$,
+an affine contraction of $K$ toward $\lambda_\ell^*$ with $0\in K$, satisfies
+$N_\ell\subseteq K$ and $q(N_\ell)=(\ell+1)^{-2}$. Since each $e^{g_i(\lambda)}$ is
+affine and nonnegative in $\lambda$, every $\mu\in N_\ell$ gives
+$e^{g_i(\mu)}\ge\frac{\ell}{\ell+1}e^{g_i(\lambda_\ell^*)}$, so
+$W_\ell(\mu)\ge(1+1/\ell)^{-\ell}W_\ell(\lambda_\ell^*)\ge e^{-1}W_\ell(\lambda_\ell^*)$.
+Integrating, $Z_\ell\ge q(N_\ell)\min_{N_\ell}W_\ell\ge
+W_\ell(\lambda_\ell^*)/(e(\ell+1)^2)$, i.e.
+\begin{equation}
+\log Z_\ell \;\ge\; \ell\,\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m) - 2\log(\ell+1) - 1.
+\label{eq:mix-vs-max}
+\end{equation}
+
+\emph{Step 2: consistency.} Since $Q\in\mathcal L$ has finite first moment, the
+strong law gives $m(\hat\eta_\ell)\to m(Q)$ and $\mathbb E_{\hat\eta_\ell}f(X)\to
+\mathbb E_Qf(X)<B$ a.s.\ (strict slack), so $\hat\eta_\ell\in\mathcal L$ eventually,
+and Glivenko--Cantelli gives $\hat\eta_\ell\Rightarrow Q$ a.s. Joint continuity of
+$\mathrm{KL}_{\inf}^L$ on $\mathcal L\times(-M,M)$ then gives
+\begin{equation}
+\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m) \;\longrightarrow\;
+\mathrm{KL}_{\inf}(Q;m) \qquad (\ell\to\infty),\ \text{a.s.}
+\label{eq:consistency}
+\end{equation}
+
+\emph{Step 3: conclusion.} Writing $I_Q:=\mathrm{KL}_{\inf}(Q;m)$,
+\eqref{eq:mix-vs-max}--\eqref{eq:consistency} give $\liminf_\ell(\log Z_\ell)/\ell\ge
+I_Q$ a.s., so $Z_\ell\to\infty$ and $T_\gamma<\infty$ a.s.\ for every $\gamma$. Fix
+$\varepsilon\in(0,I_Q)$: a.s.\ there is $L_0$ with $\log Z_\ell\ge\ell(I_Q-\varepsilon)$
+for $\ell\ge L_0$, so for $\ell\ge\max\{L_0,\lceil\log\gamma/(I_Q-\varepsilon)\rceil\}$,
+$R_{\tau+\ell-1}\ge Z_\ell\ge\gamma$, giving
+$(T_\gamma-\tau+1)^+\le\max\{L_0,\lceil\log\gamma/(I_Q-\varepsilon)\rceil\}$ and
+hence $\limsup_\gamma(T_\gamma-\tau+1)^+/\log\gamma\le1/(I_Q-\varepsilon)$ a.s.
+Letting $\varepsilon\downarrow0$ along rationals proves the proposition.
+\end{proof}
+
+No envelope or boundedness assumption is used anywhere; the only hypothesis beyond
+Assumption~\ref{ass:weakmoment} is the strict moment slack $\mathbb E_Qf(X)<B$.
+
+\subsection{Proof of Lemma~\ref{lem:fixedpoint} (Population dual optimizer and a fixed-point reduction)}
+
+\begin{proof}
+For each fixed $x$, $h_\lambda(x)$ is affine in $\lambda$ and bounded above,
+uniformly on the compact set $\mathcal R^L(m,B)$, by an integrable function of $x$
+($O(\log(1+|x|))$, with $\mathbb E_Q\log(1+|X|)<\infty$ since $Q\in\mathcal L$). By
+Fatou's lemma, $\lambda\mapsto\mathbb E_Qh_\lambda(X)$ is upper semicontinuous on
+$\mathcal R^L(m,B)$, hence attains its maximum at some $\lambda^Q$. Restricting the
+empirical maximum to this single point gives
+$\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)\ge\frac1\ell\sum_ih_{\lambda^Q}(X_i)$ for every
+$\ell$ and realization; the stated inequality is the contrapositive.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:expmom} (A finite exponential moment at the population optimizer)}
+
+\begin{proof}
+Since $Q\in\mathcal Q_m$, $I_Q>0$ so $\lambda^Q\ne(0,0)$, and since any point with
+$\lambda_2=0,\lambda_1>0$ fails the defining inequality as $y\to-\infty$,
+$\lambda_2^Q>0$. Then $\phi$ -- affine plus $\lambda_2^Qf$, with $f$ strictly convex
+away from $0$ -- is strictly convex and coercive on $\mathbb R$, attaining a unique
+global minimum at some $x_0$, with $\phi\ge0$ since $\lambda^Q\in\mathcal R^L(m,B)$.
+
+If $\phi(x_0)>0$, $\phi$ is bounded away from $0$, so $\mathbb
+E_Q[e^{-th_{\lambda^Q}(X)}]\le\phi(x_0)^{-t}<\infty$ for every $t>0$; take $t_0=1$.
+If $\phi(x_0)=0$, $\phi$ vanishes to a finite polynomial order $p>0$ at $x_0$
+($p=2$ if $x_0\ne0$, $p=1+\epsilon$ if $x_0=0$), so for $t<1/p$,
+$e^{-th_{\lambda^Q}(x)}\sim c^{-t}|x-x_0|^{-tp}$ near $x_0$ with $tp<1$, locally
+integrable against $Q$ by Assumption~\ref{ass:nondegen}, and bounded away from
+$x_0$; take $t_0\in(0,1/p)$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:anticonc} (Anti-concentration for $\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)$)}
+
+\begin{proof}
+Write $Y_i=-h_{\lambda^Q}(X_i)+I_Q$, i.i.d.\ under $Q$ with mean $0$ and, by
+Lemma~\ref{lem:expmom}, cumulant generating function $\Lambda(t)$ finite on
+$[0,t_0)$ with $\Lambda(0)=\Lambda'(0)=0$. By Lemma~\ref{lem:fixedpoint} and the
+Chernoff bound, $\mathbb P_Q(\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)<I_Q-\delta)\le
+\mathbb P_Q(\sum_iY_i>\ell\delta)\le\exp\{-\ell\sup_{t\in(0,t_0)}(t\delta-\Lambda(t))\}$.
+Convexity of $\Lambda$ with $\Lambda(0)=\Lambda'(0)=0$ makes
+$c(\delta):=\sup_t(t\delta-\Lambda(t))$ strictly positive for every $\delta>0$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:uncond} (Uniform bound on the unconditional expected overshoot)}
+
+\begin{proof}
+Fix $\tau\ge1$, work under $\mathbb P_{\tau,Q}$, and write
+$b_\ell(\gamma):=(\log\gamma+2\log(\ell+1)+1)/\ell$. The pathwise bound
+$R_{\tau+\ell-1}\ge Z_\ell$ together with Appendix B.3's Step~1 gives, for every
+$\ell\ge1$ (identically in $\tau$, since $(X_\tau,X_{\tau+1},\ldots)$ is i.i.d.\ $Q$
+regardless of $\tau$),
+\begin{equation}
+\mathbb P_{\tau,Q}\big((T_\gamma-\tau+1)^+>\ell\big) \;\le\;
+\mathbb P_{\tau,Q}\big(\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m) < b_\ell(\gamma)\big).
+\label{eq:tail-to-klinf}
+\end{equation}
+
+Fix $\delta\in(0,I_Q/2)$ and let $L_1(\delta)$ be large enough that
+$2\log(\ell+1)+1\le\delta\ell$ for $\ell\ge L_1(\delta)$ (possible since the left
+side is $o(\ell)$). For $\ell\ge\ell^*(\gamma,\delta):=\max\{L_1(\delta),
+\lceil\log\gamma/(I_Q-2\delta)\rceil\}$, $b_\ell(\gamma)\le I_Q-\delta$, so
+\eqref{eq:tail-to-klinf} and Proposition~\ref{prop:anticonc} give
+$\mathbb P_{\tau,Q}((T_\gamma-\tau+1)^+>\ell)\le e^{-c(\delta)\ell}$. Summing the
+tail, uniformly in $\tau$,
+\[
+\mathbb E_{\tau,Q}\big[(T_\gamma-\tau+1)^+\big] \;\le\; \frac{\log\gamma}{I_Q-2\delta}
++ L_1(\delta) + \frac1{1-e^{-c(\delta)}} + 1.
+\]
+By Lemma~\ref{lem:expmom}, $\Lambda''(0)=\sigma_Q^2$, so a Taylor expansion gives
+$c(\delta)\ge\delta^2/(4\sigma_Q^2)$ for small $\delta$. Taking
+$\delta(\gamma)=(\log\gamma)^{-1/4}$ makes the last three terms $o(\log\gamma)$
+while $\log\gamma/(I_Q-2\delta(\gamma))=(\log\gamma/I_Q)(1+o(1))$; dividing by
+$\log\gamma$ and letting $\gamma\to\infty$ proves the claim.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:conditional-direct} (Pollak's criterion inherits Proposition~\ref{prop:uncond}'s bound directly)}
+
+\begin{proof}
+$\{T_\gamma<\tau\}$ is measurable with respect to $X_1,\ldots,X_{\tau-1}$ alone,
+while $\{\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)<b_\ell(\gamma)\}$ depends only on
+$X_\tau,\ldots,X_{\tau+\ell-1}$; by joint independence, these events are
+independent. The pathwise inclusion from Proposition~\ref{prop:uncond}'s proof --
+$\mathrm{KL}_{\inf}^L(\hat\eta_\ell,m)\ge b_\ell(\gamma)$ forces
+$(T_\gamma-\tau+1)^+\le\ell$ -- still holds intersected with $\{T_\gamma\ge\tau\}$,
+so dividing by $\mathbb P_{\tau,Q}(T_\gamma\ge\tau)>0$ and applying independence
+gives the stated conditional bound. Summing over $\ell\ge0$ reproduces
+Proposition~\ref{prop:uncond}'s summation verbatim, uniformly in $\tau$; the
+supremum over $P\in\mathcal P_m$ costs nothing, since no step used a specific
+pre-change law.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:delay} (Sharp detection delay)}
+
+\begin{proof}
+Since $\{T_\gamma\}$ is ARL-calibrated at every level by Theorem~\ref{thm:arl},
+Proposition~\ref{prop:lb} gives
+\[
+\liminf_{\gamma\to\infty}\frac{C_Q(T_\gamma)}{\log\gamma}\ge\frac1{I_Q}.
+\]
+For the matching upper bound, Lemma~\ref{lem:conditional-direct} gives directly
+\[
+\limsup_{\gamma\to\infty}\frac{C_Q(T_\gamma)}{\log\gamma}\le\frac1{I_Q}.
+\]
+Together, the limit exists and equals $1/I_Q$.
+\end{proof}
+
+\section{Proofs for Section~\ref{sec:falsealarm-decay} (False-alarm behaviour)}
+\label{app:falsealarm}
+
+\subsection{Proof of Lemma~\ref{lem:escape} (Escape points)}
+
+\begin{proof}
+\emph{No escape inside $[-M,m]$.} For $\lambda\in[0,\infty)^2$, $y\mapsto
+h_\lambda(y)$ is convex (affine plus $\lambda_2\ge0$ times convex $f$), so its
+supremum over $[-M,m]$ is attained at an endpoint: $h_\lambda(-M)=1-\lambda_1(M+m)
+\le1$ (using $f(-M)=B$, $M+m>0$) and $h_\lambda(m)=1-\lambda_2(B-f(m))\le1$ (using
+$|m|<M$). So $h_\lambda(y)\le1$ throughout $[-M,m]$.
+
+\emph{Escape, $|y|>M$.} Take $\lambda=(0,t)$, $t\in(0,1/B]$: $h_{(0,t)}(y')=
+1-t(B-f(y'))\ge1-tB\ge0$ for every $y'$, so $\lambda\in\mathcal R^L(m,B)$, and
+$h_{(0,t)}(y)=1+t(f(y)-B)>1$ since $f(y)>B$.
+
+\emph{Escape, $m<y\le M$.} Let $p=1+\epsilon$, $p'=(1+\epsilon)/\epsilon$,
+$\kappa_\epsilon:=1/(p'p^{p'/p})$. For $\lambda=(s,t)$, $s,t>0$, split
+$h_\lambda(y')-1=sy'+tf(y')-sm-tB$ by sign of $y'$: for $y'\ge0$ this is
+nonnegative, and for $y'=-z<0$, Young's inequality gives $sz\le tz^p+\kappa_\epsilon
+s^{p'}t^{-p'/p}$, so
+\[
+\Phi(s,t) \;:=\; \inf_{y'\in\mathbb R}h_\lambda(y') \;=\; 1-sm-tB-\kappa_\epsilon\,
+s^{p'}t^{-p'/p}. \tag{$\ast$}
+\]
+Setting $s=ct^{1/p}$, $\Phi(ct^{1/p},t)\to1-\kappa_\epsilon c^{p'}$ as $t\to0^+$;
+choosing $c>0$ with $\kappa_\epsilon c^{p'}\le1/2$ gives
+$\lambda=(ct^{1/p},t)\in\mathcal R^L(m,B)$ for small $t$, and
+\[
+\frac{h_\lambda(y)-1}{t^{1/p}} \;=\; c(y-m) - t^{\epsilon/(1+\epsilon)}\big(B-f(y)\big)
+\;\longrightarrow\; c(y-m)>0
+\]
+as $t\to0^+$, since $y>m$. So $h_\lambda(y)>1$ for small $t$, covering every
+$y\in(m,\infty)\cup(-\infty,-M)$ together with the $|y|>M$ case.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:bigjump} (WiSER's false-alarm probability does
+not vanish, unconditionally)}
+
+\begin{proof}
+Fix $t_0=1/(2B)$, so $\lambda_0=(0,t_0)\in\mathcal R^L(m,B)$ with $\Phi(0,t_0)=1/2$
+in notation $(\ast)$ above. By continuity of $\Phi$ at $\lambda_2>0$, there is
+$\eta>0$ such that $N:=[0,\eta]\times[t_0/2,t_0+\eta]\subseteq\mathcal R^L(m,B)$ has
+$\Phi\ge1/4$ throughout; since $q$ has density bounded below by $c_0>0$,
+$\delta_0:=q(N)\ge c_0\,\mathrm{Leb}(N)>0$.
+
+For $\lambda\in N$, $h_\lambda(y)\ge1-\eta|m|-(t_0+\eta)B-\eta|y|+\tfrac{t_0}2f(y)$,
+a fixed function of $|y|$ alone that, since $f$ grows faster than linearly, tends
+to $+\infty$ as $|y|\to\infty$. So for every $\gamma>0$ there is $y^*(\gamma)$ such
+that $|y|\ge y^*(\gamma)$ gives $h_\lambda(y)\ge\gamma/\delta_0$ for every
+$\lambda\in N$ simultaneously. If $|X_n|\ge y^*(\gamma)$,
+Proposition~\ref{prop:recursion} gives $R_n(\lambda)\ge h_\lambda(X_n)\ge
+\gamma/\delta_0$ on $N$, so $R_n\ge\int_NR_n(\lambda)q(d\lambda)\ge\gamma$.
+
+Thus $T_\gamma\le\inf\{n:|X_n|\ge y^*(\gamma)\}$ pathwise. If $P$ has unbounded
+support, $p^*:=P(|X|\ge y^*(\gamma))>0$, and the second Borel--Cantelli lemma gives
+$\mathbb P_P(|X_n|\ge y^*(\gamma)\text{ i.o.})=1$, so $T_\gamma<\infty$ a.s.\ for
+every $\gamma>0$. Taking the supremum over $P\in\mathcal P_m$, which contains
+unbounded-support laws (e.g.\ Pareto-tailed with mean $\le m$, $f$-moment $\le B$),
+gives $\pi(\gamma)=1$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:safezone} (A deterministic bound for
+safely-supported $P$, under any boundary-regular $q$)}
+
+\begin{proof}
+Let $y_{lo}:=\inf\mathrm{supp}(P)>-M$, $y_{hi}:=\sup\mathrm{supp}(P)\le m$. For
+$\lambda\in\mathcal R^L(m,B)$ and $y\in\mathrm{supp}(P)\subseteq[y_{lo},y_{hi}]$,
+convexity of $h_\lambda(\cdot)$ gives $h_\lambda(y)\le\overline
+A(\lambda):=\max(h_\lambda(y_{lo}),h_\lambda(y_{hi}))$. Writing
+$h_\lambda(y_{lo})=1-\delta_1\lambda_1-\Delta_1\lambda_2$ and
+$h_\lambda(y_{hi})=1-\delta_2\lambda_1-\Delta_2\lambda_2$ with $\delta_i\ge0$ and
+$\Delta_1,\Delta_2>0$ (since $|y_{lo}|,|y_{hi}|<M$), dropping the nonnegative
+$\delta_i\lambda_1$ terms gives $\overline A(\lambda)\le1-\Delta_{\min}\lambda_2$,
+$\Delta_{\min}:=\min(\Delta_1,\Delta_2)>0$.
+
+By Proposition~\ref{prop:recursion}, $R_n(\lambda)\le(1+R_{n-1}(\lambda))\overline
+A(\lambda)$ pathwise, and since $\overline A(\lambda)<1$ whenever $\lambda_2>0$,
+induction from $R_0(\lambda)=0$ gives $R_n(\lambda)\le\overline
+A(\lambda)/(1-\overline A(\lambda))=:R^*(\lambda)\le1/(\Delta_{\min}\lambda_2)$ for
+every $n$ (the last inequality from $\overline A\le1-\Delta_{\min}\lambda_2$).
+
+It remains to bound $R^{**}(P,q):=\int R^*(\lambda)\,q(d\lambda)=\int
+R^*(\lambda)\varrho(\lambda)\,d\lambda$. By Lemma~\ref{lem:RL}, $\mathcal
+R^L(m,B)\subseteq[0,\Lambda_1]\times[0,\Lambda_2]$, and feasibility ($\ast$) with
+$\lambda_1\le\Lambda_1$ gives $\kappa_\epsilon\lambda_1^{p'}\lambda_2^{-p'/p}\le
+1+\Lambda_1|m|=:K$, i.e.\ $\lambda_1\le C\lambda_2^{1/(1+\epsilon)}$ for a finite
+constant $C=C(m,B,\epsilon)$.
+
+\emph{The boundary curve near the origin.} Fix $\lambda_2>0$ and let
+$\Phi(\lambda_2):=\sup\{\lambda_1\ge0:(\lambda_1,\lambda_2)\in\mathcal
+R^L(m,B)\}$, so $\mathcal R^L(m,B)\cap\{\lambda_2=\text{const}\}=
+[0,\Phi(\lambda_2)]\times\{\lambda_2\}$ by convexity (Lemma~\ref{lem:RL}) together
+with $(0,\lambda_2)\in\mathcal R^L(m,B)$ for $\lambda_2\le1/B$. Writing the
+defining constraint as $\lambda_1\le\big(1+\lambda_2(f(y)-B)\big)/(m-y)$ for
+$y<m$ (the only direction binding $\lambda_1$ from above), $\Phi(\lambda_2)=
+\inf_{u>0}\big(1+\lambda_2(f(m-u)-B)\big)/u$. For $u\le m+M$ the numerator is
+$\le1$ and the ratio is minimized, for $\lambda_2$ small, only by taking $u$ past
+$m+M$, where $f(m-u)-B>0$ and grows like $u^{1+\epsilon}$; balancing the two terms
+of the numerator, $1$ and $\lambda_2(f(m-u)-B)\sim\lambda_2u^{1+\epsilon}$, gives an
+optimal $u^*\sim\lambda_2^{-1/(1+\epsilon)}$, at which the ratio is
+$\Theta(1/u^*)=\Theta(\lambda_2^{1/(1+\epsilon)})$. So
+$\Phi(\lambda_2)\asymp\lambda_2^{1/(1+\epsilon)}$ as $\lambda_2\to0^+$ -- matching
+$C\lambda_2^{1/(1+\epsilon)}$ above up to the constant, and confirming it is the
+right order, not merely an upper bound.
+
+\emph{Distance to the boundary.} For $\lambda=(\lambda_1,\lambda_2)$ with
+$\lambda_1\in(0,\Phi(\lambda_2))$, write $t:=\lambda_1/\Phi(\lambda_2)\in(0,1)$.
+Since $\mathcal R^L(m,B)\cap\{\lambda_2=\text{const}\}=[0,\Phi(\lambda_2)]$ and
+$\mathcal R^L(m,B)$ is convex, the segment from $(0,\lambda_2)$ to
+$(\Phi(\lambda_2),\lambda_2)$ lies in $\mathcal R^L(m,B)$, and
+$\Phi$ is locally Lipschitz away from $\lambda_2=0$ (it is the infimum of a family
+of smooth functions of $\lambda_2$, with derivatives bounded on any compact
+sub-interval of $(0,\Lambda_2]$); a standard convexity argument then gives
+$d(\lambda,\partial\mathcal R^L(m,B))\ge c_0\min(t,1-t)\Phi(\lambda_2)$ for a
+constant $c_0>0$ depending only on $m,B,\epsilon$ (the two edges $\lambda_1=0$ and
+$\lambda_1=\Phi(\lambda_2)$ are the closest boundary pieces for $\lambda_2$ in a
+compact sub-range bounded away from $0$ and $\Lambda_2$, and the bound extends to
+$\lambda_2\to0$ by the established scaling of $\Phi$).
+
+\emph{Integrating $q$.} By hypothesis $\varrho(\lambda)\le
+C_q\,d(\lambda,\partial\mathcal R^L(m,B))^{-\alpha}\le C_qc_0^{-\alpha}
+\min(t,1-t)^{-\alpha}\Phi(\lambda_2)^{-\alpha}$ for $\lambda$ in the cusp. Using
+$R^*(\lambda)\le1/(\Delta_{\min}\lambda_2)$ (independent of $t$) and
+$d\lambda_1=\Phi(\lambda_2)\,dt$,
+\[
+\int_0^{\Phi(\lambda_2)} R^*(\lambda)\varrho(\lambda)\,d\lambda_1 \;\le\;
+\frac{C_qc_0^{-\alpha}}{\Delta_{\min}\lambda_2}\,\Phi(\lambda_2)^{1-\alpha}
+\int_0^1\min(t,1-t)^{-\alpha}\,dt,
+\]
+and $\int_0^1\min(t,1-t)^{-\alpha}dt<\infty$ exactly because $\alpha<1$. Since
+$\Phi(\lambda_2)^{1-\alpha}\asymp\lambda_2^{(1-\alpha)/(1+\epsilon)}$, the
+$\lambda_2$-integral of the right side behaves like
+$\int_0^{\Lambda_2}\lambda_2^{(1-\alpha)/(1+\epsilon)-1}\,d\lambda_2$, finite
+because $(1-\alpha)/(1+\epsilon)>0$ -- again using $\alpha<1$. (For $\alpha=0$,
+WiSER-Unif, this recovers the original bound
+$\int_0^{\Lambda_2}\lambda_2^{1/(1+\epsilon)-1}d\lambda_2$ exactly.) So
+$R^{**}(P,q):=\int R^*(\lambda)q(d\lambda)<\infty$, and by Tonelli, $R_n\le
+R^{**}(P,q)$ for every $n$ on every sample path, giving $\mathbb
+P_P(T_\gamma<\infty)=0$ whenever $\gamma>R^{**}(P,q)$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:boundedescape} (Compact support with escape
+mass is unsafe too)}
+
+\begin{proof}
+\emph{Step 1: a fixed favorable neighborhood.} Since
+$P\big((m,\infty)\cup(-\infty,-M)\big)>0$, this set contains a point
+$y^*\in\mathrm{supp}(P)$. By Lemma~\ref{lem:escape}, some $\lambda^*$ gives
+$h_{\lambda^*}(y^*)>1$; fix $\eta\in(0,h_{\lambda^*}(y^*)-1)$. Joint continuity of
+$h_\lambda(y)$ gives a product neighborhood $N\times I$ of $(\lambda^*,y^*)$,
+$N\subseteq\mathcal R^L(m,B)$, with $I\cap[-M,m]=\emptyset$ and $h_\lambda(y)>1+\eta$
+throughout. Since $\mathcal R^L(m,B)$ is two-dimensional (Lemma~\ref{lem:RL}), $N$
+has positive area, so $w:=q(N)\ge c_0\mathrm{Leb}(N)>0$; also $p:=P(I)>0$.
+
+\emph{Step 2: one block of $k$ steps.} Fix $k\ge1$, $n_0\ge0$, and let
+$E_{n_0,k}:=\{X_{n_0+1},\ldots,X_{n_0+k}\in I\}$, of probability $p^k$. On
+$E_{n_0,k}$, every $\lambda\in N$ has $h_\lambda(X_{n_0+i})>1+\eta$ for
+$i=1,\ldots,k$. Since $R\mapsto h_\lambda(X_{n_0+i})(1+R)$ is nondecreasing and
+$R_{n_0}(\lambda)\ge0$, comparing to the auxiliary recursion $R_0':=0$,
+$R_i':=h_\lambda(X_{n_0+i})(1+R_{i-1}')$ gives $R_{n_0+i}(\lambda)\ge R_i'>(1+\eta)^i$
+by induction, so $R_{n_0+k}(\lambda)>(1+\eta)^k$ on $E_{n_0,k}$ for every
+$\lambda\in N$ simultaneously -- regardless of the starting state. Integrating over
+$N$, $R_{n_0+k}\ge\int_NR_{n_0+k}(\lambda)q(d\lambda)>(1+\eta)^kw$ on $E_{n_0,k}$.
+Fix $\gamma>0$, choose $k$ with $(1+\eta)^kw\ge\gamma$, and set $\delta_k:=p^k>0$:
+then $\mathbb P_P(R_{n_0+k}\ge\gamma\mid\mathcal F_{n_0})\ge\delta_k$ a.s., for every
+$n_0$.
+
+\emph{Step 3: chaining blocks.} Let $F_j:=\{R_{jk+k}\ge\gamma\}$. By Step~2 and the
+tower property, $\mathbb P_P(\bigcap_{j=0}^{J-1}F_j^c)\le(1-\delta_k)^J\to0$ as
+$J\to\infty$, so $\mathbb P_P(\sup_nR_n\ge\gamma)=1$, i.e.\
+$\mathbb P_P(T_\gamma<\infty)=1$, for every $\gamma>0$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:touchboundary} (The boundary is never safe)}
+
+\begin{proof}
+Write $c:=M+m>0$, $C_2:=(1+\epsilon)M^\epsilon$. Since $-M\in\mathrm{supp}(P)$,
+$p(\delta):=P([-M,-M+\delta])>0$ for every $\delta>0$.
+
+\emph{Step 1: a margin shrinking with the block length.} For $y=-M+u\in[-M,-M+M/2]$,
+the mean value theorem gives $B-f(y)\le C_2u$, and $y-m\ge-c$, so for every
+$\lambda\ge0$ and $y\in[-M,-M+\delta]$,
+\[
+h_\lambda(y) \;\ge\; 1-\lambda_1c-\lambda_2C_2\delta. \tag{$\dagger$}
+\]
+Since $\Phi(0,\lambda_2)=1-\lambda_2B$, fix $\eta_1\in(0,4/(5c))$ small enough,
+by continuity of $\Phi$ at $\lambda_1=0$, that every feasible $\lambda$ with
+$\lambda_1\in[0,\eta_1]$ has $\lambda_2\le\Lambda_2':=2/B$, and
+$[0,\eta_1]\times[0,\Lambda_2'']\subseteq\mathcal R^L(m,B)$ for
+$\Lambda_2'':=1/(2B)\le\Lambda_2'$. For integer $K\ge2$, set
+$\delta_K:=c/(4\Lambda_2'C_2K)$; for $\lambda_1\in[1/K,\eta_1]$ and feasible
+$\lambda_2\le\Lambda_2'$, $\lambda_2C_2\delta_K\le c/(4K)\le\lambda_1c/4$, so
+$(\dagger)$ on $[-M,-M+\delta_K]$ gives
+\[
+h_\lambda(y) \;\ge\; 1-\tfrac54c\lambda_1 \;=:\; a(\lambda_1) \;\in\;(0,1),
+\qquad y\in[-M,-M+\delta_K]. \tag{$\ddagger$}
+\]
+
+\emph{Step 2: one block of $K$ steps.} Fix $n_0\ge0$,
+$E_{n_0,K}:=\{X_{n_0+1},\ldots,X_{n_0+K}\in[-M,-M+\delta_K]\}$, probability
+$\pi_K:=p(\delta_K)^K>0$. On $E_{n_0,K}$, every $\lambda_1\in[1/K,\eta_1]$,
+$\lambda_2\in[0,\Lambda_2']$ gives $h_\lambda(X_{n_0+i})\ge a(\lambda_1)$ for
+$i=1,\ldots,K$, and the same induction as Appendix C.4's Step~2 gives, for every
+such $\lambda$ and regardless of starting state,
+$R_{n_0+K}(\lambda)\ge\rho(\lambda_1,K):=\sum_{j=1}^Ka(\lambda_1)^j$ on $E_{n_0,K}$.
+
+\emph{Step 3: a logarithmic gain across scales of $\lambda_1$.} Unlike Appendix
+C.4, $\rho(\lambda_1,K)$ is finite for each fixed $\lambda_1>0$; the gain comes
+from integrating over $\lambda_1\in[1/K,\eta_1]$. Substituting
+$v:=\tfrac54c\lambda_1$, so $a(\lambda_1)=1-v$,
+\[
+\int_{1/K}^{\eta_1}\rho(\lambda_1,K)\,d\lambda_1 \;=\; \frac4{5c}
+\int_{5c/(4K)}^{5c\eta_1/4}\frac{(1-v)(1-(1-v)^K)}v\,dv.
+\]
+Restricting, for $K\ge2/\eta_1$, to $v\in[5c/(2K),5c\eta_1/4]$, where
+$1-v\ge1-5c\eta_1/4=:a_0>0$ and $(1-v)^K\le e^{-5c/2}=:1-\theta_0$, the integrand is
+at least $a_0\theta_0/v$, giving, once $K$ is large enough,
+\[
+\int_{1/K}^{\eta_1}\rho(\lambda_1,K)\,d\lambda_1 \;\ge\; \kappa_1\ln K, \qquad
+\kappa_1:=\frac{2a_0\theta_0}{5c}>0, \qquad K\ge K_0(\eta_1).
+\]
+By Tonelli and $q$'s density lower bound $c_0$,
+$R_{n_0+K}\ge c_0\Lambda_2''\kappa_1\ln K=:\Gamma(K)$ on $E_{n_0,K}$, for every
+starting state, with $\Gamma(K)\to\infty$.
+
+\emph{Step 4: chaining.} Fix $\gamma>0$, choose $K\ge K_0(\eta_1)$ with
+$\Gamma(K)\ge\gamma$, and tile time into disjoint blocks of length $K$,
+$F_j:=\{R_{jK}\ge\gamma\}$. As in Appendix C.4's Step~3, $\mathbb P_P(F_j\mid
+\mathcal F_{(j-1)K})\ge\pi_K$ a.s., so $\mathbb
+P_P(\bigcap_{j=1}^JF_j^c)\le(1-\pi_K)^J\to0$. Hence
+$\mathbb P_P(\sup_nR_n=\infty)=1$ and $\mathbb P_P(T_\gamma<\infty)=1$ for every
+$\gamma$. This used only $P([-M,-M+\delta])>0$ for every $\delta>0$, which holds
+for every $P\in\mathcal P_m$ with $-M\in\mathrm{supp}(P)$, atom or not.
+\end{proof}
+
+\section{Proofs for Section~\ref{sec:online} (WiSER-Online)}
+\label{app:online}
+
+\subsection{Proof of Lemma~\ref{lem:onsgrad} (Gradient and value bounds on the
+$\eta$-interior)}
+
+\begin{proof}
+Write $\Phi(\lambda):=\inf_yh_\lambda(y)$, continuous, with
+$\mathcal R^L(m,B)=\{\lambda\ge0:\Phi(\lambda)\ge0\}$. At $\lambda_2=0$,
+feasibility forces $\lambda_1=0$ (else $h_\lambda(y)\to-\infty$ as $y\to-\infty$),
+so $(0,0)\in\partial\mathcal R^L(m,B)$. By Proposition~\ref{prop:safezone}'s proof,
+$\lambda_1\le C\lambda_2^{1/(1+\epsilon)}$ for feasible $\lambda_2>0$, so small
+$\lambda_2$ forces small $\lambda_1$, giving $\eta'(\eta)>0$ with
+$\lambda_2\ge\eta'(\eta)$ throughout $\mathcal R_\eta^L(m,B)$.
+
+\emph{Value bound.} $\mathcal R_\eta^L(m,B)$ is compact and disjoint from
+$\{\Phi=0\}\cup\{(0,0)\}$ by distance $\ge\eta$, so
+$c(\eta):=\min_{\mathcal R_\eta^L(m,B)}\Phi>0$ and $h_\lambda(x)\ge c(\eta)$ for
+every $x$, $\lambda\in\mathcal R_\eta^L(m,B)$.
+
+\emph{Gradient bound.} $\nabla_\lambda g(\lambda;x)=z(x)/h_\lambda(x)$. For
+$\lambda\in\mathcal R_\eta^L(m,B)$, $\lambda_1\le\Lambda_1:=1/(M+m)$ and
+$\lambda_2\ge\eta'(\eta)$. Since $f$ grows superlinearly, for $|x|$ large enough
+(depending only on $\eta$), $-\lambda_2(B-f(x))\ge\eta'(\eta)f(x)/2$ and
+$\lambda_1x\ge-\eta'(\eta)f(x)/4$, so $h_\lambda(x)\ge\eta'(\eta)f(x)/4$, giving
+$|z_1(x)|/h_\lambda(x)\to0$ and $|z_2(x)|/h_\lambda(x)\le4/\eta'(\eta)$, both
+bounded uniformly for large $|x|$; for bounded $|x|$, $h_\lambda(x)\ge c(\eta)$ and
+$\|z(x)\|$ is bounded, giving a finite $G(\eta)$ overall.
+
+\emph{Diameter.} $\mathcal R_\eta^L(m,B)\subseteq\mathcal R^L(m,B)$, bounded by
+Lemma~\ref{lem:RL}, so its diameter is finite.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:arl-online} (ARL calibration transfers
+without modification)}
+
+\begin{proof}
+Fix $P\in\mathcal P_m$. Since $\hat\lambda_{n+1}$ is $\mathcal F_n$-measurable and
+$X_{n+1}\perp\mathcal F_n$, $\mathbb E_P[\hat Z_{k,n+1}\mid\mathcal F_n]=\hat
+Z_{k,n}\cdot\mathbb E_P[h_\lambda(X)]|_{\lambda=\hat\lambda_{n+1}}\le\hat Z_{k,n}$
+for $k\le n$, using $\mathbb E_P[h_\lambda(X)]\le1$ for every
+$\lambda\in\mathcal R^L(m,B)$ (Section~\ref{sec:klinf}); the same bound at $k=n+1$
+gives $\mathbb E_P[\hat Z_{n+1,n+1}\mid\mathcal F_n]\le1$. Summing,
+$\mathbb E_P[\hat R_{n+1}\mid\mathcal F_n]\le\hat R_n+1$, so $\hat M_n:=\hat R_n-n$
+is a supermartingale with $\hat M_0=0$, exactly as in Lemma~\ref{lem:rnmartingale}.
+Theorem~\ref{thm:arl}'s optional-stopping argument then applies verbatim, giving
+$\mathbb E_P[\hat T_\gamma]\ge\gamma$ for every $P\in\mathcal P_m$.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:etalimit} (The $\eta$-restriction cost vanishes
+as $\eta\to0$)}
+
+\begin{proof}
+Write $f(\lambda):=\mathbb E_Q[g(\lambda;X)]$, concave on $\mathcal R^L(m,B)$. Let
+$\lambda^Q$ attain $I_Q=\max_\lambda f(\lambda)$ (Lemma~\ref{lem:fixedpoint}), and
+fix $\lambda_0$ interior (nonempty by positive area, Lemma~\ref{lem:RL}). For
+$t\in(0,1)$, $\lambda_t:=(1-t)\lambda_0+t\lambda^Q$ is interior, and concavity
+gives $f(\lambda_t)\ge(1-t)f(\lambda_0)+tI_Q\to I_Q$ as $t\to1^-$, with
+$f(\lambda_t)\le I_Q$ always.
+
+Fix $\varepsilon>0$, choose $t$ with $f(\lambda_t)\ge I_Q-\varepsilon$; since
+$\lambda_t$ is interior, $\lambda_t\in\mathcal R_\eta^L(m,B)$ for
+$\eta\le d(\lambda_t,\partial\mathcal R^L(m,B))$, giving
+$\mathrm{KL}_{\inf,\eta}^L(Q,m)\ge I_Q-\varepsilon$ for such $\eta$. Combined with
+$\mathrm{KL}_{\inf,\eta}^L(Q,m)\le I_Q$ always and $\varepsilon$ arbitrary,
+$\mathrm{KL}_{\inf,\eta}^L(Q,m)\to I_Q$ as $\eta\to0^+$.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:discregret} (Discounted-curvature regret is
+uniform in the window's start)}
+
+\begin{proof}
+Fix $u\in\mathcal R_\eta^L(m,B)$ and write $d_n:=\hat\lambda_n-u$. Since $\ell=-g$
+is $1$-exp-concave on $\mathcal R_\eta^L(m,B)$ and $g_n:=\nabla\ell(\hat\lambda_n;X_n)$
+has $\|g_n\|\le G(\eta)$ (Lemma~\ref{lem:onsgrad}), the standard quadratic lower
+bound (Hazan, Agarwal, and Kale, 2007, Lemma~3) gives, for every $n$,
+\[
+\ell(\hat\lambda_n;X_n)-\ell(u;X_n) \;\le\; g_n^\top d_n - \gamma_0(g_n^\top d_n)^2.
+\]
+The update $\hat\lambda_{n+1}=\Pi_{A_n}(\hat\lambda_n-\tfrac1{2\gamma_0}A_n^{-1}g_n)$
+does not increase $A_n$-distance to $u\in\mathcal R_\eta^L(m,B)$ under projection,
+and expanding the squared $A_n$-distance before projection gives, after rearranging,
+\[
+g_n^\top d_n \;\le\; \gamma_0\big(\|d_n\|_{A_n}^2-\|d_{n+1}\|_{A_n}^2\big) +
+\tfrac1{4\gamma_0}g_n^\top A_n^{-1}g_n.
+\]
+Since $A_n=\beta A_{n-1}+g_ng_n^\top$, $\|d_n\|^2_{A_n}=\beta\|d_n\|^2_{A_{n-1}}+
+(g_n^\top d_n)^2$, and combining with the exp-concavity bound above, the
+$(g_n^\top d_n)^2$ terms cancel, leaving
+\[
+\ell(\hat\lambda_n;X_n)-\ell(u;X_n) \;\le\; \gamma_0\big(\beta\|d_n\|^2_{A_{n-1}}-
+\|d_{n+1}\|^2_{A_n}\big) + \tfrac1{4\gamma_0}g_n^\top A_n^{-1}g_n.
+\]
+Summing over $n=\tau,\ldots,\tau+\ell-1$, the bracketed terms telescope up to the
+sign of $(\beta-1)\sum_{n>\tau}\|d_n\|_{A_{n-1}}^2\le0$, which only helps, leaving
+$\gamma_0\beta\|d_\tau\|^2_{A_{\tau-1}}$ as the only boundary term (the one at
+$\tau+\ell$ is dropped, being nonnegative and on the wrong side of the inequality).
+Since $A_n\preceq\bar A(\beta)I$ for every $n\ge0$ -- by induction,
+$\|A_n\|\le\beta\|A_{n-1}\|+G(\eta)^2\le\varepsilon_0+G(\eta)^2/(1-\beta)$ -- and
+$\|d_\tau\|\le D(\eta)$, the boundary term is at most $\gamma_0\beta
+D(\eta)^2\bar A(\beta)$, not depending on $\tau$ or $\ell$. Bounding
+$g_n^\top A_n^{-1}g_n\le G(\eta)^2/\lambda_{\min}(A_n)$ gives the stated inequality.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:eigbound} (Curvature does not degenerate)}
+
+\begin{proof}
+\emph{Positivity of $\mu(\eta,Q)$.} The map
+$\Sigma(\lambda):=\mathbb E_Q[\nabla g(\lambda;X)\nabla g(\lambda;X)^\top]$ is
+continuous in $\lambda$ on the compact set $\mathcal R_\eta^L(m,B)$
+(Lemma~\ref{lem:RL}), since $\nabla g(\lambda;x)=z(x)/h_\lambda(x)$ is continuous in
+$\lambda$ for each $x$ and dominated by $G(\eta)$ uniformly (Lemma~\ref{lem:onsgrad}),
+so dominated convergence applies. It suffices to show $\Sigma(\lambda)\succ0$ at
+every fixed $\lambda$: $v^\top\Sigma(\lambda)v=0$ for a unit vector $v$ would force
+$v^\top z(X)=0$ $Q$-almost surely, i.e. $Q$ concentrated on the set where
+$v_1(x-m)+v_2(f(x)-B)=0$. Since $f(x)=|x|^{1+\epsilon}$ is not an affine function of
+$x$, this set is discrete (at most countably many points: the equation is strictly
+convex or strictly concave in $x$ away from $m$), hence Lebesgue-null, and
+Assumption~\ref{ass:nondegen} gives $Q$ a density bounded in a neighborhood of every
+point, so $Q$ cannot concentrate on a null set. Thus $\Sigma(\lambda)\succ0$
+everywhere on the compact set, and its smallest eigenvalue, continuous and
+everywhere positive, attains a positive minimum $\mu(\eta,Q)$.
+
+\emph{Almost-sure bound on $\lambda_{\min}(A_n)$.} Fix a unit vector $v$ and write
+$Y_n:=(v^\top g_n)^2$. Since $\hat\lambda_n$ is $\mathcal F_{n-1}$-measurable and
+$X_n$ is independent of $\mathcal F_{n-1}$ with law $Q$ (for $n>\tau$; the argument
+is identical, with $P$ in place of $Q$, if Assumption~\ref{ass:nondegen} is also
+assumed for the pre-change law, needed only to control the burn-in), $\mathbb
+E[Y_n\mid\mathcal F_{n-1}]=v^\top\Sigma(\hat\lambda_n)v\ge\mu(\eta,Q)$ surely, while
+$0\le Y_n\le G(\eta)^2$. The bounded martingale difference sequence
+$Y_n-\mathbb E[Y_n\mid\mathcal F_{n-1}]$ obeys the strong law for martingale
+differences (e.g. via Azuma-Hoeffding applied along a subsequence of partial sums,
+or the martingale SLLN of Chow), giving $\ell^{-1}\sum_{n=\tau}^{\tau+\ell-1}Y_n\to$
+a limit at least $\mu(\eta,Q)$ almost surely as $\ell\to\infty$, uniformly over the
+finitely many directions $v$ needed to control $\lambda_{\min}$ of a $2\times2$
+matrix. Consequently $v^\top A_n v=\sum_{k\le n}\beta^{n-k}Y_k\ge(1-\beta)^{-1}
+\mu(\eta,Q)/2$ for all $n\ge\tau+n_0(\eta,\beta)$ and some finite, almost surely
+bounded $n_0(\eta,\beta)$ -- the discounted partial sum is, up to a vanishing
+transient, a weighted average of $Y_k$ with weights summing to $1/(1-\beta)$, and the
+weighted average inherits the same almost-sure lower bound as the plain average once
+enough recent terms are included.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:online-tracking} (WiSER-Online matches the
+sharp rate, uniformly in $\tau$)}
+
+\begin{proof}
+Fix $\varepsilon>0$ and apply Lemma~\ref{lem:discregret} with $u=\lambda^{Q,\eta}$
+(attaining $\mathrm{KL}_{\inf,\eta}^L(Q,m)=:I_Q^\eta$, Lemma~\ref{lem:fixedpoint}):
+for $n=\tau+\ell-1$ with $\ell\ge n_0(\eta,\beta(\gamma))$,
+Lemma~\ref{lem:eigbound} bounds every term $1/\lambda_{\min}(A_n)$ in the running
+sum by $2(1-\beta(\gamma))/\mu(\eta,Q)$ once $n\ge\tau+n_0(\eta,\beta(\gamma))$, and
+by $1/\varepsilon_0$ (at worst) for the finitely many earlier, transient terms, so
+\[
+\log\hat Z_{\tau,\tau+\ell-1} \;\ge\; \ell\,I_Q^\eta \;-\;
+\gamma_0\beta(\gamma)D(\eta)^2\bar A(\beta(\gamma)) \;-\;
+\frac{G(\eta)^2}{2\gamma_0}\Big[n_0(\eta,\beta(\gamma))/\varepsilon_0 +
+\ell\cdot\frac{2(1-\beta(\gamma))}{\mu(\eta,Q)}\Big] \;-\; o(\ell),
+\]
+where the $o(\ell)$ collects the gap between $\ell(\hat\lambda_n;X_n)-\ell(u;X_n)$
+summed and $\log\hat Z_{\tau,\tau+\ell-1}-\ell I_Q^\eta$ itself, which vanishes by
+the strong law exactly as in Proposition~\ref{prop:ach-as}'s proof (Appendix B.3,
+Step~3): $\ell^{-1}\sum_ig(\lambda^{Q,\eta};X_i)\to I_Q^\eta$ a.s.\ under $Q$. None
+of the boundary terms depend on $\tau$. Writing $W=W(\gamma)=1/(1-\beta(\gamma))$,
+the two correction terms are $O(W(\gamma))$ and $O(\ell/W(\gamma))$ respectively.
+Converting to the stopping time exactly as in Proposition~\ref{prop:ach-as}'s
+closing step (Appendix B.3, Step~3), and using $\ell\sim\log\gamma/I_Q^\eta$ at the
+threshold,
+\[
+\frac{(\hat T_\gamma-\tau+1)^+}{\log\gamma} \;\le\;
+\frac1{I_Q^\eta}\Big(1+O\big(W(\gamma)/\log\gamma\big)+O\big(1/W(\gamma)\big)\Big)
+\]
+eventually almost surely, uniformly in $\tau$ since the right side does not mention
+$\tau$. With $W(\gamma)\to\infty$ and $W(\gamma)=o(\log\gamma)$, both correction
+terms vanish as $\gamma\to\infty$, giving $\limsup_\gamma\sup_\tau(\hat
+T_\gamma-\tau+1)^+/\log\gamma\le1/I_Q^\eta$. The matching $\liminf\ge1/I_Q^\eta$ is
+immediate from $\hat R_n\le n\cdot\sup_{\mathcal R_\eta^L(m,B)}h$ growing at most
+exponentially at rate bounded by the same quantity (the argument of
+Theorem~\ref{thm:arl-online}, applied to the undiscounted detection statistic).
+Combining gives the stated limit, and $\eta\to0$ recovers $1/I_Q$ via
+Lemma~\ref{lem:etalimit}.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:online-margin} (A uniform margin on the
+$\eta$-interior)}
+
+\begin{proof}
+Recall $\mathcal R^L(m,B)=\{(\lambda_1,\lambda_2)\in[0,\infty)^2 :
+1+\lambda_1(y-m)-\lambda_2(B-f(y))\ge0\ \forall y\in\mathbb R\}$. Setting $y=0$
+(so $f(0)=0$) gives, for $\lambda_1=0$: the constraint reduces to
+$1-\lambda_2 B\ge0$ at $y=0$, and for every $y$, $1+\lambda_2(f(y)-B)\ge1-\lambda_2
+B\ge0$ whenever $\lambda_2\in[0,1/B]$, since $f(y)\ge0$ everywhere; so
+$\{0\}\times[0,1/B]\subset\mathcal R^L(m,B)$, a nonempty segment on $\{\lambda_1=0\}$.
+Conversely, for $\lambda_1>0$ and $\lambda_2=0$, the constraint at $y\to-\infty$
+reads $1+\lambda_1(y-m)\to-\infty$, violated; so $(\lambda_1,0)\notin\mathcal
+R^L(m,B)$ for any $\lambda_1>0$, and $\{(\lambda_1,0):\lambda_1>0\}\cap\mathcal
+R^L(m,B)=\emptyset$.
+
+$\mathcal R_\eta^L(m,B)$ is compact (closed subset of the compact
+$\mathcal R^L(m,B)$, Lemma~\ref{lem:RL}), so $c_1(\eta):=\min\{\lambda_1:
+\lambda\in\mathcal R_\eta^L(m,B)\}$ is attained. If $c_1(\eta)=0$, some
+$\lambda^\circ=(0,\lambda_2^\circ)\in\mathcal R_\eta^L(m,B)$, but then
+$d(\lambda^\circ,\partial\mathcal R^L(m,B))=0<\eta$ since $\lambda^\circ$ lies on
+the boundary segment $\{0\}\times[0,1/B]$ just exhibited whenever
+$\lambda_2^\circ\in[0,1/B]$ (true since $\mathcal R_\eta^L(m,B)\subset\mathcal
+R^L(m,B)\subseteq[0,\cdot]\times[0,1/(B-f(m))]$, Lemma~\ref{lem:RL}'s proof, and a
+direct check as above shows every point with $\lambda_1=0$ feasible for
+$\mathcal R^L(m,B)$ has $\lambda_2\le1/B$) -- contradicting $\lambda^\circ\in
+\mathcal R_\eta^L(m,B)$. So $c_1(\eta)>0$. Symmetrically, if
+$c_2(\eta):=\min\{\lambda_2:\lambda\in\mathcal R_\eta^L(m,B)\}=0$, some
+$\lambda^\circ=(\lambda_1^\circ,0)\in\mathcal R_\eta^L(m,B)\subset\mathcal
+R^L(m,B)$ with $\lambda_1^\circ\ge c_1(\eta)>0$, contradicting
+$(\lambda_1,0)\notin\mathcal R^L(m,B)$ for $\lambda_1>0$ just shown. So
+$c_2(\eta)>0$.
+
+For (i): on $[-M,m]$, $(x-m)\le0$ and $(f(x)-B)\le0$ (since $f(x)\le f(M)=B$ for
+$|x|\le M$), so $h_\lambda(x)=1+\lambda_1(x-m)+\lambda_2(f(x)-B)\le1$ for every
+$\lambda\ge(0,0)$ (Lemma~\ref{lem:escape}), with equality iff
+$\lambda_1(x-m)=\lambda_2(f(x)-B)=0$. For $x\in(-M,m)$ both factors $(x-m),(f(x)-B)$
+are strictly negative, forcing $\lambda_1=\lambda_2=0$ for equality -- excluded
+from $\mathcal R_\eta^L(m,B)$ since $\lambda_1\ge c_1(\eta)>0$ there. For $x=-M$,
+$f(-M)-B=0$ but $(x-m)<0$, so equality needs $\lambda_1=0$ -- again excluded. For
+$x=m$, $(x-m)=0$ but $f(m)-B<0$, so equality needs $\lambda_2=0$ -- excluded. So
+$h_\lambda(x)<1$ at every $(\lambda,x)\in\mathcal R_\eta^L(m,B)\times[-M,m]$; this
+set is compact (product of two compacts) and $h$ is continuous, so the supremum
+$\rho(\eta)$ is attained and is $<1$.
+
+For (ii): write $h_\lambda(x)=1+\lambda_1(x-m)+\lambda_2(f(x)-B)$. On $\mathcal
+R_\eta^L(m,B)$, $\lambda_1\le D(\eta)+\lambda_1^{\min}$ is bounded above by
+$\mathrm{diam}(\mathcal R^L(m,B))$ (Lemma~\ref{lem:RL}), so $|\lambda_1(x-m)|\le
+C_1|x|$ for a constant $C_1$ depending only on $m$ and the diameter, while
+$\lambda_2(f(x)-B)\ge c_2(\eta)(|x|^{1+\epsilon}-B)$ using $\lambda_2\ge c_2(\eta)$.
+Since $\epsilon>0$, $|x|^{1+\epsilon}$ eventually dominates $C_1|x|$ as
+$|x|\to\infty$, so $\psi(x)\ge1-C_1|x|+c_2(\eta)(|x|^{1+\epsilon}-B)\to\infty$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:online-bigjump} (WiSER-Online's false-alarm
+probability does not vanish on unbounded support)}
+
+\begin{proof}
+Fix $\gamma>0$. By Lemma~\ref{lem:online-margin}(ii), choose $y_\gamma$ with
+$\psi(x)>\gamma$ for every $|x|>y_\gamma$, i.e.\ $h_\lambda(x)>\gamma$ for every
+$\lambda\in\mathcal R_\eta^L(m,B)$ simultaneously. Since $P$ has unbounded support,
+$P(|X|>y_\gamma)=:p_\gamma>0$, so $\mathbb P_P(|X_n|>y_\gamma\text{ i.o.})=1$ by the
+second Borel--Cantelli lemma applied to the i.i.d.\ sequence $(X_n)$. At any $n$
+with $|X_n|>y_\gamma$, $\hat\lambda_n\in\mathcal R_\eta^L(m,B)$ (always true, by
+construction, regardless of the history that produced it), so
+$h_{\hat\lambda_n}(X_n)>\gamma$, and $\hat R_n=(1+\hat R_{n-1})h_{\hat\lambda_n}
+(X_n)\ge h_{\hat\lambda_n}(X_n)>\gamma$ since $\hat R_{n-1}\ge0$. Hence
+$\hat T_\gamma\le n<\infty$ at the first such $n$, which exists a.s.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:online-safezone} (Every compact subset of the
+safe zone is safe for WiSER-Online, boundary included)}
+
+\begin{proof}
+Since $\mathrm{supp}(P)\subseteq[-M,m]$, every $X_n\in[-M,m]$ a.s., and
+$\hat\lambda_n\in\mathcal R_\eta^L(m,B)$ for every $n$ by construction (the ONS
+update always projects onto this set), so Lemma~\ref{lem:online-margin}(i) gives
+$h_{\hat\lambda_n}(X_n)\le\rho(\eta)$ deterministically, on every sample path and
+every $n$. The recursion $\hat R_n=(1+\hat R_{n-1})h_{\hat\lambda_n}(X_n)$ then
+gives $\hat R_n\le\rho(\eta)(1+\hat R_{n-1})$ for every $n$, with $\hat R_0=0$; by
+induction, $\hat R_n\le\sum_{k=1}^n\rho(\eta)^k\le\rho(\eta)/(1-\rho(\eta))$ for
+every $n$, since $\rho(\eta)<1$. Consequently $\hat T_\gamma=\inf\{n:\hat R_n\ge
+\gamma\}=\infty$ identically whenever $\gamma>\rho(\eta)/(1-\rho(\eta))$, so
+$\mathbb P_P(\hat T_\gamma<\infty)=0$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:online-escape} (Escape mass is unsafe for
+WiSER-Online, once discounting is strong enough)}
+
+\begin{proof}
+\emph{Existence of $\lambda^*,I,\eta_0$.} Since $P\big((m,\infty)\cup(-\infty,-M)\big)
+>0$ and this set is a countable union of bounded intervals (e.g.\
+$\bigcup_{j\ge1}([m,m+j]\setminus[m,m+j-1])$ and the mirrored family on the left),
+some bounded piece has positive $P$-measure; let $y^*$ be an interior point of one
+such piece with $P$-measure $>0$ in every neighborhood of $y^*$ (a.e.\ point of a
+positive-measure set qualifies). By Lemma~\ref{lem:escape}, some
+$\lambda^\circ\in\mathcal R^L(m,B)$ gives $h_{\lambda^\circ}(y^*)>1$; since $y^*$ is
+an interior point of $\mathbb R\setminus[-M,m]$ (not $-M$ or $m$ themselves), the
+constraint defining $\mathcal R^L(m,B)$ is slack in a neighborhood of
+$\lambda^\circ$ along the direction towards the interior of $\mathcal R^L(m,B)$, so
+$\lambda^\circ$ can be taken in the open interior of $\mathcal R^L(m,B)$ -- hence in
+$\mathcal R_\eta^L(m,B)$ for $\eta$ small enough. Set $\lambda^*:=\lambda^\circ$ and
+$\eta_0:=h_{\lambda^*}(y^*)-1>0$. By continuity of $(\lambda,x)\mapsto h_\lambda(x)$,
+there is a neighborhood $I$ of $y^*$ with $P(I)>0$ (by choice of $y^*$) on which
+$g(\lambda^*;x)\ge\log(1+\eta_0/2)$; relabel $\eta_0/2$ as $\eta_0$.
+
+\emph{The window argument.} Let $n_0=n_0(\eta,\beta)$ be the threshold of
+Lemma~\ref{lem:eigbound} applied with $Q=P$ (valid since $P$ satisfies
+Assumption~\ref{ass:nondegen} by hypothesis), so $\lambda_{\min}(A_n)\ge
+\tfrac12\mu(\eta,P)/(1-\beta)$ a.s.\ for every $n\ge n_0$. Fix any $\sigma\ge n_0$
+and $K\ge1$, and apply Lemma~\ref{lem:discregret} over the window
+$[\sigma,\sigma+K-1]$ with comparator $u=\lambda^*$:
+\[
+\sum_{n=\sigma}^{\sigma+K-1}\big[\ell(\hat\lambda_n;X_n)-\ell(\lambda^*;X_n)\big]
+\;\le\; \gamma_0\beta D(\eta)^2\bar A(\beta) \;+\;
+\frac{G(\eta)^2}{4\gamma_0}\sum_{n=\sigma}^{\sigma+K-1}\frac1{\lambda_{\min}(A_n)}
+\;\le\; C_1(\eta,\beta) + C_3(\eta,\beta)\,K,
+\]
+with $C_1(\eta,\beta):=\gamma_0\beta D(\eta)^2\bar A(\beta)$ and
+$C_3(\eta,\beta):=\tfrac{G(\eta)^2}{4\gamma_0}\cdot\tfrac{2(1-\beta)}{\mu(\eta,P)}
+=\tfrac{G(\eta)^2(1-\beta)}{2\gamma_0\mu(\eta,P)}$, using $\sigma\ge n_0$ so every
+term in the window satisfies the eigenvalue bound. Rearranging (recall
+$\ell(\lambda;x)=-g(\lambda;x)$),
+\[
+\sum_{n=\sigma}^{\sigma+K-1} g(\hat\lambda_n;X_n) \;\ge\;
+\sum_{n=\sigma}^{\sigma+K-1} g(\lambda^*;X_n) \;-\; C_1(\eta,\beta) \;-\;
+C_3(\eta,\beta)\,K.
+\]
+If every $X_n$, $n\in[\sigma,\sigma+K-1]$, lands in $I$, the first sum on the right
+is at least $K\log(1+\eta_0)$, giving
+\[
+\log\hat Z_{\sigma,\sigma+K-1} \;=\; \sum_{n=\sigma}^{\sigma+K-1}g(\hat\lambda_n;X_n)
+\;\ge\; K\big[\log(1+\eta_0)-C_3(\eta,\beta)\big] \;-\; C_1(\eta,\beta).
+\]
+The hypothesis on $\beta$ is exactly $\log(1+\eta_0)>C_3(\eta,\beta)$, so the
+bracket $\theta:=\log(1+\eta_0)-C_3(\eta,\beta)>0$.
+
+\emph{Recurrence of the block.} Partition $\{n_0,n_0+1,\ldots\}$ into disjoint
+consecutive blocks of length $K$. Each block lands entirely in $I$ with probability
+$P(I)^K>0$, independently across blocks (i.i.d.\ data), so by the second
+Borel--Cantelli lemma infinitely many blocks do so almost surely; fix $\gamma>0$
+and $K=K(\gamma):=\lceil(\log\gamma+C_1(\eta,\beta))/\theta\rceil+1$, so that
+$K\theta-C_1(\eta,\beta)>\log\gamma$. Almost surely some block
+$[\sigma,\sigma+K-1]$ with this $K$ lands entirely in $I$, and at its end-time
+$n^*:=\sigma+K-1$,
+\[
+\hat R_{n^*} \;=\; \sum_{k=1}^{n^*}\hat Z_{k,n^*} \;\ge\; \hat Z_{\sigma,n^*} \;>\;
+\gamma,
+\]
+using $\hat R_n=\sum_{k=1}^n\hat Z_{k,n}$ (the telescoping identity of
+Section~\ref{sec:online-construction}) and every term nonnegative
+(Lemma~\ref{lem:onsgrad} gives $h_{\hat\lambda_i}(X_i)>0$ throughout, so every
+$\hat Z_{k,n^*}\ge0$). Hence $\hat T_\gamma\le n^*<\infty$ on this (a.s.\ occurring)
+event, for every $\gamma>0$.
+\end{proof}
+
+\section{Detailed Algorithms}
+\label{app:detailed-alg}
+
+This appendix gives a modular pseudocode specification of WiSER's numerical
+procedures, organized by role: \textsc{BuildQuadrature} discretizes a mixing
+measure on $\mathcal R^L(m,B)$; \textsc{EvalDualFactor} evaluates the per-step
+factor $h_\lambda(x)$; \textsc{WiSER} is the finite-mixture detector built as a
+composition of the first two (Section~\ref{sec:recursion}); \textsc{UpdateONS}
+performs one projected, curvature-discounted Online Newton Step; and
+\textsc{WiSER-Online} is the resulting single-trajectory online detector of
+Section~\ref{sec:online}. As noted in Section~\ref{sec:recursion}, the recursion
+and ARL calibration apply exactly to any finite quadrature measure $q_G$; achieving
+the sharp asymptotic constant of Theorem~\ref{thm:delay} additionally needs a
+density bounded below on the full region (Proposition~\ref{prop:q-robust}), which a
+fixed finite quadrature does not supply by itself.
+
+\begin{algorithm}[ht]
+\caption{\textsc{BuildQuadrature}: finite discretization of a mixing measure on
+$\mathcal R^L(m,B)$}
+\label{alg:quadrature}
+\begin{algorithmic}[1]
+\Require $m,B,\epsilon$, grid resolution $K_1\times K_2$,
+mode $\in\{\mathrm{Unif},\mathrm{Edge}\}$, and, for Edge, $\alpha\in(0,1)$,
+$\beta\in(0,1)$ (Section~\ref{sec:mixing-measure})
+\Ensure Feasible nodes and normalized weights $\{(\lambda_g,w_g)\}_{g=1}^G$
+\State $p\gets1+\epsilon$, $M\gets B^{1/p}$
+\State $\bar\lambda_1\gets(M+m)^{-1}$, $\bar\lambda_2\gets(B-|m|^p)^{-1}$
+\State Build the rectangular cell-centre grid $\mathcal G_0\subset
+(0,\bar\lambda_1)\times(0,\bar\lambda_2)$ at resolution $K_1\times K_2$
+\State $\mathcal G\gets\emptyset$
+\For{each $\lambda\in\mathcal G_0$}
+  \If{$\inf_{y\in\mathbb R}h_\lambda(y)\ge0$} \Comment{feasibility, Section~\ref{sec:klinf}}
+    \State Add $\lambda$ to $\mathcal G$
+  \EndIf
+\EndFor
+\State $G\gets|\mathcal G|$
+\If{$\mathrm{mode}=\mathrm{Unif}$}
+  \State $w_g\gets1/G$ for each $\lambda_g\in\mathcal G$
+\Else
+  \State $d_g\gets d(\lambda_g,\partial\mathcal R^L(m,B))$, $v_g\gets d_g^{-\alpha}$
+  for each $\lambda_g\in\mathcal G$
+  \State $V\gets\sum_gv_g$; \ $w_g\gets(1-\beta)v_g/V+\beta/G$ for each $g$
+\EndIf
+\State \Return $\{(\lambda_g,w_g)\}_{g=1}^G$
+\end{algorithmic}
+\end{algorithm}
+
+Cell centres avoid boundary-grid coincidences; the Edge weights are the discrete
+analogue of $q_{\mathrm{Edge}}=(1-\beta)q_\alpha+\beta q_{\mathrm{Unif}}$
+(Section~\ref{sec:mixing-measure}), with the distance singularity integrable for
+$0<\alpha<1$. The feasibility test is the one defining $\mathcal R^L(m,B)$ itself
+and reduces to a one-dimensional minimization of $h_\lambda(y)$ over $y$.
+
+\begin{algorithm}[ht]
+\caption{\textsc{EvalDualFactor}: pointwise evaluation of the dual factor}
+\label{alg:eval-factor}
+\begin{algorithmic}[1]
+\Require $\lambda=(\lambda_1,\lambda_2)\in\mathcal R^L(m,B)$, observation $x$,
+parameters $(m,B,\epsilon)$
+\Ensure Nonnegative factor $h_\lambda(x)$
+\State $f_x\gets|x|^{1+\epsilon}$
+\State $u\gets1+\lambda_1(x-m)-\lambda_2(B-f_x)$
+\State \Return $\max\{0,u\}$ \Comment{guards against negative round-off; $u\ge0$ exactly for feasible $\lambda$}
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[ht]
+\caption{\textsc{WiSER}: finite-mixture recursive Shiryaev--Roberts detector}
+\label{alg:wiser-detailed}
+\begin{algorithmic}[1]
+\Require Parameters $(m,B,\epsilon)$, threshold $\gamma>0$,
+$\{(\lambda_g,w_g)\}_{g=1}^G$ from Algorithm~\ref{alg:quadrature}
+\Ensure Stopping time $T_\gamma^{(G)}$
+\State $R_g\gets0$ for $g=1,\ldots,G$
+\For{$n=1,2,\ldots$}
+  \State Observe $X_n$
+  \For{$g=1,\ldots,G$}
+    \State $h_g\gets\textsc{EvalDualFactor}(\lambda_g,X_n,m,B,\epsilon)$;\quad
+    $R_g\gets(1+R_g)h_g$
+  \EndFor
+  \State $R_n^{(G)}\gets\sum_{g=1}^Gw_gR_g$
+  \If{$R_n^{(G)}\ge\gamma$}
+    \State \Return $n$
+  \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+WiSER-Unif and WiSER-Edge run the same detector; they differ only in the weights
+\textsc{BuildQuadrature} returns.
+
+\begin{algorithm}[ht]
+\caption{\textsc{UpdateONS}: projected, curvature-discounted Online Newton Step on
+$\mathcal R_\eta^L(m,B)$}
+\label{alg:update-ons}
+\begin{algorithmic}[1]
+\Require Current multiplier $\hat\lambda\in\mathcal R_\eta^L(m,B)$,
+positive-definite curvature matrix $A\in\mathbb R^{2\times2}$, observation $x$,
+parameters $(m,B,\epsilon,\eta,\beta)$
+\Ensure Updated multiplier $\hat\lambda_{\mathrm{next}}$ and matrix
+$A_{\mathrm{next}}$
+\State $z\gets(x-m,\ |x|^{1+\epsilon}-B)^\top$
+\State $h\gets1+\hat\lambda^\top z$; \quad $g\gets-z/h$ \Comment{$\nabla_\lambda\ell(\hat\lambda)$ for $\ell(\lambda)=-\log(1+\lambda^\top z)$}
+\State $A_{\mathrm{next}}\gets\beta A+gg^\top$ \Comment{curvature: discounted by
+fixed $\beta\in(0,1)$, Section~\ref{sec:online-construction}}
+\State $\tilde\lambda\gets\hat\lambda-\tfrac1{2\gamma_0}A_{\mathrm{next}}^{-1}g$
+\State $\hat\lambda_{\mathrm{next}}\gets\arg\min_{\lambda\in\mathcal
+R_\eta^L(m,B)}\|\lambda-\tilde\lambda\|_2^2$
+\State \Return $(\hat\lambda_{\mathrm{next}},A_{\mathrm{next}})$
+\end{algorithmic}
+\end{algorithm}
+
+$\gamma_0:=\tfrac12\min\{1,1/(4G(\eta)D(\eta))\}$ is the usual ONS step size for a
+$1$-exp-concave loss (Lemma~\ref{lem:onsgrad}); the projection is onto the interior
+region of Section~\ref{sec:online-construction}.
+
+\begin{algorithm}[ht]
+\caption{\textsc{WiSER-Online}: discounted-curvature single-trajectory detector}
+\label{alg:wiser-online}
+\begin{algorithmic}[1]
+\Require Parameters $(m,B,\epsilon,\eta)$, threshold $\gamma>0$, schedule
+$W(\gamma)\to\infty$ with $W(\gamma)=o(\log\gamma)$, initial multiplier
+$\hat\lambda_1\in\mathcal R_\eta^L(m,B)$, initialization $\varepsilon_0>0$
+\Ensure Stopping time $\hat T_\gamma$
+\State $\beta\gets1-1/W(\gamma)$ \Comment{fixed once, from $\gamma$ alone}
+\State $\hat R\gets0$, $\hat\lambda\gets\hat\lambda_1$, $A\gets\varepsilon_0I_2$
+\For{$n=1,2,\ldots$}
+  \State Observe $X_n$
+  \State $h\gets\textsc{EvalDualFactor}(\hat\lambda,X_n,m,B,\epsilon)$;\quad
+  $\hat R\gets(1+\hat R)h$ \Comment{detection statistic: undiscounted}
+  \If{$\hat R\ge\gamma$}
+    \State \Return $n$
+  \EndIf
+  \State $(\hat\lambda,A)\gets\textsc{UpdateONS}(\hat\lambda,A,X_n,m,B,\epsilon,\eta,\beta)$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+The multiplier used to evaluate $X_n$ is the predictable state $\hat\lambda_n$,
+fixed before $X_n$ is observed; the ONS update afterward produces
+$\hat\lambda_{n+1}$. This ordering is exactly what Theorem~\ref{thm:arl-online}'s
+proof needs, and it is unaffected by the discounting: only the curvature update is
+discounted, while the detection statistic $\hat R$ itself accumulates every
+observation without discarding evidence.
+
+\end{document}
