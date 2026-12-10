@@ -52,8 +52,12 @@ the two-class change-point setting. The second, WiSER-Online, replaces the mixtu
 with a single multiplier adapted online via a discounted Online Newton Step, at
 lower computational cost. Both are exactly average-run-length calibrated at every
 threshold, and both achieve the information-theoretic lower bound on detection
-delay, $\log\gamma/\mathrm{KL}_{\inf}(Q;m)$, asymptotically and uniformly in the
-change-point, under a mild regularity condition on the post-change law -- with no
+delay, $\log\gamma/\mathrm{KL}_{\inf}(Q;m)$, asymptotically, under a mild
+regularity condition on the post-change law; for the mixture this holds uniformly
+in the change-point, while for the single-trajectory detector the rate of
+convergence to this limit is established for each fixed change-point, with the
+upper bound on delay uniform in the change-point but the matching lower bound not
+shown to be -- with no
 dependence on either detector's own long-run behavior under the null, a separate
 question we analyze completely for each: the worst case over the pre-change class
 does not vanish for either detector, since a single sufficiently extreme
@@ -176,8 +180,9 @@ addressed separately below.
 \item \textbf{WiSER-Online: a single online-adapted multiplier, at lower cost.} We
 replace the fixed mixture by a single multiplier adapted online through a
 discounted Online Newton Step, and show this preserves ARL calibration
-(Theorem~\ref{thm:arl-online}) and the sharp delay rate, uniformly over every
-possible change-point location (Theorem~\ref{thm:online-tracking}) -- a guarantee
+(Theorem~\ref{thm:arl-online}) and the sharp delay rate at every possible
+change-point location, with the upper bound on delay uniform in the
+change-point (Theorem~\ref{thm:online-tracking}) -- a guarantee
 the mixture obtains differently, since a mixture multiplier carries no memory of
 past data, while an online-adapted one does, and discounting its curvature is what
 restores the needed uniformity.
@@ -1066,11 +1071,27 @@ source: writing $g_n:=\nabla_\lambda\ell(\hat\lambda_n;X_n)=-z(X_n)/h(\hat\lambd
 X_n)$ and $\gamma_0:=\tfrac12\min\{1,1/(4G(\eta)D(\eta))\}$ for the usual
 exp-concavity constant (Lemma~\ref{lem:onsgrad}),
 \[
-A_n \;=\; \beta A_{n-1} + g_ng_n^\top, \qquad
+A_n \;=\; \beta A_{n-1} + g_ng_n^\top + \delta I, \qquad
 \hat\lambda_{n+1} \;=\; \Pi_{\mathcal R_\eta^L(m,B)}\Big(\hat\lambda_n -
 \tfrac1{2\gamma_0}A_n^{-1}g_n\Big), \qquad A_0:=\varepsilon_0I,
 \]
-for a fixed $\varepsilon_0>0$.
+for fixed constants $\varepsilon_0,\delta>0$. The $\delta I$ term is a curvature
+floor reinjected at \emph{every} step, not only at initialization -- a device
+standard in Online-Newton-Step implementations, where some such regularizer is
+needed for $A_n$ to be invertible at all. Under plain accumulation the
+initialization $\varepsilon_0I$ alone suffices, since it is never discounted away;
+here discounting multiplies every past contribution, $\varepsilon_0I$ included, by
+$\beta^{n}\to0$, so without reinjection the floor vanishes and
+$\lambda_{\min}(A_n)$ has no deterministic guarantee left -- exactly the gap
+identified below at Lemma~\ref{lem:eigbound}. Reinjecting a fixed $\delta>0$ every
+step repairs this by a trivial, fully deterministic argument (Lemma~\ref{lem:eigbound}),
+in place of the probabilistic one it replaces, at the cost of one additional
+user-chosen constant $\delta$ -- not depending on $Q$ or $P$, though it may depend
+on $\beta$ and $\eta$ -- and a correspondingly adjusted constant
+$\bar A(\beta,\delta)$ in Lemma~\ref{lem:discregret}. Throughout,
+$\delta=\delta(\beta,\eta):=C(\eta)\sqrt{1-\beta}$ for the fixed constant
+$C(\eta):=G(\eta)/(\sqrt2\,\gamma_0D(\eta))$, the single choice used in both
+Theorem~\ref{thm:online-tracking} and Theorem~\ref{thm:online-escape} below.
 
 \subsection{Detection Statistic}
 \label{sec:online-detection}
@@ -1155,15 +1176,21 @@ past from growing without bound.
 
 \begin{lemma}[Discounted-curvature regret is uniform in the window's start]
 \label{lem:discregret}
-For every $\beta\in(0,1)$ and every $u\in\mathcal R_\eta^L(m,B)$, every $\tau\ge1$,
-and every $\ell\ge1$,
+For every $\beta\in(0,1)$, every $\delta>0$, every $u\in\mathcal R_\eta^L(m,B)$,
+every $\tau\ge1$, and every $\ell\ge1$,
 \[
 \sum_{n=\tau}^{\tau+\ell-1}\big[\ell(\hat\lambda_n;X_n)-\ell(u;X_n)\big] \;\le\;
-\gamma_0\beta D(\eta)^2\bar A(\beta) \;+\; \frac{G(\eta)^2}{4\gamma_0}\sum_{n=\tau}^{\tau+\ell-1}
+\gamma_0\beta D(\eta)^2\bar A(\beta,\delta) \;+\; \gamma_0\delta D(\eta)^2\,\ell
+\;+\; \frac{G(\eta)^2}{4\gamma_0}\sum_{n=\tau}^{\tau+\ell-1}
 \frac1{\lambda_{\min}(A_n)},
 \]
-where $\bar A(\beta):=\varepsilon_0+G(\eta)^2/(1-\beta)$ bounds $\|A_n\|$ for every
-$n\ge0$. The first term does not depend on $\tau$ or $\ell$.
+where $\bar A(\beta,\delta):=\varepsilon_0+(\delta+G(\eta)^2)/(1-\beta)$ bounds
+$\|A_n\|$ for every $n\ge0$. The first term does not depend on $\tau$ or $\ell$; the
+new, second term is a direct consequence of the curvature floor $\delta I$
+introduced at Section~\ref{sec:online-construction} and is linear in the window
+length $\ell$, not merely a boundary cost -- it is the price this floor charges for
+the deterministic eigenvalue bound of Lemma~\ref{lem:eigbound} below, and the two
+are balanced against each other in every downstream application.
 \end{lemma}
 
 The proof (Appendix~\ref{app:online}, D.4) is the standard ONS telescoping argument
@@ -1171,70 +1198,106 @@ applied over the window $[\tau,\tau+\ell-1]$ rather than from time $1$: the
 discount's geometric decay bounds $\|A_n\|$ uniformly in $n$ -- in sharp contrast to
 the undiscounted case's $\|A_n\|=\Theta(n)$ -- so the ``catch-up'' term inherited
 from whatever state $\hat\lambda_\tau,A_{\tau-1}$ happen to be in is bounded by a
-constant depending on $\beta$ alone, however large $\tau$ is. What remains is a
-running cost in $1/\lambda_{\min}(A_n)$, controlled next.
+constant depending on $\beta$ alone, however large $\tau$ is; the floor term
+contributes the additional, per-step $\gamma_0\delta D(\eta)^2$ cost. What remains
+is a running cost in $1/\lambda_{\min}(A_n)$, controlled next -- now by a fully
+deterministic argument.
 
 \begin{lemma}[Curvature does not degenerate]
 \label{lem:eigbound}
-Under Assumption~\ref{ass:nondegen}, $\mu(\eta,Q):=\inf_{\lambda\in\mathcal
+For every $\beta\in(0,1)$, every $\delta>0$, and every $n\ge0$ (no distributional
+assumption needed, and the bound refers to absolute time $n$, not to any
+particular $\tau$),
+\[
+\lambda_{\min}(A_n) \;\ge\; \varepsilon_0\beta^{\,n} \;+\;
+\delta\cdot\frac{1-\beta^{\,n}}{1-\beta}
+\]
+deterministically, on every sample path. In particular, writing
+$n_0(\beta):=\lceil\log(1/2)/\log\beta\rceil$ (depending on $\beta$ alone),
+$\lambda_{\min}(A_n)\ge\delta/(2(1-\beta))$ for every $n\ge n_0(\beta)$, and
+$\lambda_{\min}(A_n)\ge\varepsilon_0\beta^{n_0(\beta)}$ for every $0\le n<n_0(\beta)$
+(a fixed, finite set of exceptions not depending on $Q$). Separately, under
+Assumption~\ref{ass:nondegen}, $\mu(\eta,Q):=\inf_{\lambda\in\mathcal
 R_\eta^L(m,B)}\lambda_{\min}\big(\mathbb E_Q[\nabla g(\lambda;X)\nabla
-g(\lambda;X)^\top]\big)>0$. Consequently, for every $\beta\in(0,1)$ there is
-$n_0(\eta,\beta)<\infty$, not depending on $\tau$ or $Q$ beyond $\mu(\eta,Q)$, such
-that $\lambda_{\min}(A_n)\ge\tfrac12\mu(\eta,Q)/(1-\beta)$ almost surely under
-$\mathbb P_{\tau,Q}$ for every $n\ge\tau+n_0(\eta,\beta)$.
+g(\lambda;X)^\top]\big)>0$.
 \end{lemma}
 
-The proof (Appendix~\ref{app:online}, D.5) has two parts. The positivity of
+The curvature update of Section~\ref{sec:online-construction} reinjects a fixed
+floor $\delta I$ at every step, not only at initialization, which turns the
+eigenvalue bound above into an elementary deterministic matrix inequality --
+needing no probability and no distributional assumption on $Q$ for this
+particular bound. Assumption~\ref{ass:nondegen} is nonetheless retained as a
+hypothesis of Theorems~\ref{thm:online-tracking} and~\ref{thm:online-escape}
+below, since it remains load-bearing elsewhere in their proofs (e.g.\ for
+$\mathrm{KL}_{\inf,\eta}^L(Q,m)$'s attainment via Lemma~\ref{lem:fixedpoint}).
+
+The proof of the deterministic eigenvalue bound (Appendix~\ref{app:online}, D.5) is
+elementary induction on $n$, using only $g_ng_n^\top\succeq0$ and
+$A_n=\beta A_{n-1}+g_ng_n^\top+\delta I$. The proof of the positivity of
 $\mu(\eta,Q)$ is a compactness argument: $z(x)=(x-m,f(x)-B)$ traces a strictly
 curved path as $x$ ranges over $\mathbb R$ (it is not a line, since $f$ is not
 affine), so for any two points in $Q$'s support not in one exceptional
 configuration, $z$ of them is linearly independent; Assumption~\ref{ass:nondegen}
-rules out $Q$ concentrating on that configuration, and
-$\lambda\mapsto\mathbb E_Q[\nabla g(\lambda;X)\nabla g(\lambda;X)^\top]$ is continuous
-and positive definite at every $\lambda$ in the compact set $\mathcal
-R_\eta^L(m,B)$, hence bounded away from singular. The almost-sure lower bound on
-$\lambda_{\min}(A_n)$ then follows by applying this \emph{conditionally} at each
-step -- $\mathbb E[g_ng_n^\top\mid\mathcal F_{n-1}]\succeq\mu(\eta,Q)I$ surely,
-whatever $\hat\lambda_n$ turns out to be, since it is confined to the same compact
-set -- and summing the resulting matrix supermartingale deviation via a standard
-martingale strong law, using $\|g_n\|\le G(\eta)$ to bound the increments.
+rules out $Q$ concentrating on that configuration, and $\lambda\mapsto\mathbb
+E_Q[\nabla g(\lambda;X)\nabla g(\lambda;X)^\top]$ is continuous and positive
+definite at every $\lambda$ in the
+compact set $\mathcal R_\eta^L(m,B)$, hence bounded away from singular.
 
-\begin{theorem}[WiSER-Online matches the sharp rate, uniformly in $\tau$]
+\begin{theorem}[WiSER-Online matches the sharp rate]
 \label{thm:online-tracking}
 Under Assumption~\ref{ass:nondegen}, fix $\eta>0$ and a schedule $W(\gamma)\to
-\infty$ with $W(\gamma)=o(\log\gamma)$ as $\gamma\to\infty$ (for instance
-$W(\gamma)=\lceil\sqrt{\log\gamma}\rceil$), and run WiSER-Online with
-$\beta(\gamma):=1-1/W(\gamma)$ fixed in advance from $\gamma$ alone. Then
+\infty$ with $W(\gamma)=\Theta\big((\log\gamma)^{1-\varsigma}\big)$ as
+$\gamma\to\infty$, for some fixed $\varsigma\in(0,1)$ (for instance
+$W(\gamma)=\lceil\sqrt{\log\gamma}\rceil$, $\varsigma=1/2$) -- a quantitative
+strengthening of $W(\gamma)=o(\log\gamma)$, needed only so the lower bound below
+holds along the whole schedule rather than merely at each fixed $\gamma$ -- and run
+WiSER-Online with $\beta(\gamma):=1-1/W(\gamma)$ and
+$\delta(\gamma):=C(\eta)\sqrt{1-\beta(\gamma)}$,
+$C(\eta):=G(\eta)/(\sqrt2\,\gamma_0D(\eta))$, both fixed in advance from $\gamma$
+alone. Then, for every fixed $\tau\ge1$,
 \[
-\lim_{\gamma\to\infty}\ \sup_{\tau\ge1}\ \bigg|\frac{(\hat T_\gamma-
-\tau+1)^+}{\log\gamma}-\frac1{\mathrm{KL}_{\inf,\eta}^L(Q,m)}\bigg| \;=\; 0
-\qquad\text{a.s.\ under }\mathbb P_{\tau,Q}\text{, for every }\tau.
+\lim_{\gamma\to\infty}\ \frac{(\hat T_\gamma-
+\tau+1)^+}{\log\gamma} \;=\; \frac1{\mathrm{KL}_{\inf,\eta}^L(Q,m)}
+\qquad\text{a.s.\ under }\mathbb P_{\tau,Q}.
 \]
-Combined with Lemma~\ref{lem:etalimit}, this recovers Theorem~\ref{thm:delay}'s
-sharp constant $1/I_Q$ as $\eta\to0$, for a single, $O(1)$-per-step, predictable
-multiplier.
+Precisely: $\sup_{\tau\ge1}\mathbb P_{\tau,Q}\big((\hat T_\gamma-\tau+1)^+/
+\log\gamma>1/I_Q^\eta+\varepsilon\big)\to0$ as $\gamma\to\infty$, for every
+$\varepsilon>0$ -- the upper bound is uniform in $\tau$ in this precise sense,
+since every constant entering it (Lemma~\ref{lem:discregret}'s and
+Lemma~\ref{lem:eigbound}'s bounds) is $\tau$-free. The matching a.s.\ lower bound,
+proved separately for each fixed $\tau$ via a martingale argument, is not shown to
+be uniform in $\tau$ in the same sense. Combined with Lemma~\ref{lem:etalimit},
+this recovers Theorem~\ref{thm:delay}'s sharp constant $1/I_Q$ as $\eta\to0$, for a
+single, $O(1)$-per-step, predictable multiplier.
 \end{theorem}
 
 The proof (Appendix~\ref{app:online}, D.6) combines Lemmas~\ref{lem:discregret} and
-\ref{lem:eigbound}: for $n\ge\tau+n_0(\eta,\beta(\gamma))$, the running cost term is
-at most $\tfrac{G(\eta)^2}{2\gamma_0\mu(\eta,Q)}(1-\beta(\gamma))=O(1/W(\gamma))$ per
-step, contributing $O(\ell/W(\gamma))$ over a window of length $\ell$; the constant
-catch-up term from Lemma~\ref{lem:discregret} is $O(W(\gamma))$. With $\ell\sim
-\log\gamma/I_Q^\eta$ and $W(\gamma)=o(\log\gamma)$, $W(\gamma)\to\infty$, both
-residuals are $o(\log\gamma)$ -- uniformly in $\tau$, since neither bound ever
-refers to $\tau$.
+\ref{lem:eigbound} for the upper bound: with $\beta=\beta(\gamma)$,
+$\delta=\delta(\gamma)=C(\eta)\sqrt{1-\beta}$, every running-cost and floor-regret
+term is $O(\ell/\sqrt{W(\gamma)})$ and the catch-up term is $O(W(\gamma))$, none of
+them depending on $\tau$ since Lemma~\ref{lem:eigbound}'s bound refers to absolute
+time; with $\ell\sim\log\gamma/I_Q^\eta$ and $W(\gamma)=o(\log\gamma)\to\infty$,
+this deterministic bound, combined with the strong law's own rate for the
+remaining $o(\ell)$ term, gives the precise uniform-in-$\tau$ statement above. The
+matching lower bound, for each
+fixed $\tau$, uses a separate martingale argument: $Y_i:=g(\hat\lambda_i;X_i)$
+satisfies $\mathbb E[Y_i\mid\mathcal F_{i-1}]\le I_Q^\eta$ surely since
+$\hat\lambda_i\in\mathcal R_\eta^L(m,B)$ always (Lemma~\ref{lem:fixedpoint}), and
+splitting $Y_i-I_Q^\eta$ into its (nonincreasing) conditional-mean part and a true
+martingale-difference part isolates a martingale $M_j$ with uniformly bounded
+conditional variance, whose range is controlled via Doob's inequality; because the
+underlying multiplier trajectory itself changes with $\gamma$ (through
+$\beta(\gamma),\delta(\gamma)$), a Borel--Cantelli argument over the countably many
+values taken by $W(\gamma)$ -- rather than a strong law applied once -- is what
+gives almost-sure control along the whole schedule, which is where the sharpened
+rate hypothesis on $W(\gamma)$ is used.
 
-Theorem~\ref{thm:online-tracking} carries two costs relative to the mixture result
-it matches. Assumption
-\ref{ass:nondegen} is now load-bearing for WiSER-Online in a way it previously was
-not (it was needed before only for the mixture's Theorem~\ref{thm:delay}), and
-Lemma~\ref{lem:eigbound}'s constant $\mu(\eta,Q)$, like $G(\eta)$ and $D(\eta)$, is
-not computed explicitly here. As a check on the mechanism independent of the
-asymptotic argument, the accompanying script \texttt{discregret\_check.py}
-simulates $\lambda_{\min}(A_n)$ under the discounted update across $n$ ranging over
-several orders of magnitude and confirms it stabilizes at a level scaling linearly
-in $W$, not decaying with $n$ -- in contrast to the undiscounted update, whose
-$\lambda_{\min}(A_n)$ grows without bound.
+Relative to the mixture result it matches, Theorem~\ref{thm:online-tracking}
+carries three costs. Assumption~\ref{ass:nondegen} is load-bearing here, as it is
+for Theorem~\ref{thm:online-escape}; $G(\eta)$ and $D(\eta)$ are not computed
+explicitly; and the algorithm carries a second tuning parameter
+$\delta(\gamma)$ alongside $\beta(\gamma)$, chosen jointly from the schedule
+$W(\gamma)$ rather than from any property of $Q$.
 
 \subsection{Long-Run False-Alarm Behavior}
 \label{sec:online-falsealarm}
@@ -1326,28 +1389,39 @@ a single favorable direction earns throughout that block.
 \begin{theorem}[Escape mass is unsafe for WiSER-Online, once discounting is strong
 enough]
 \label{thm:online-escape}
-Let $P\in\mathcal P_m$ satisfy Assumption~\ref{ass:nondegen} and
-$P\big((m,\infty)\cup(-\infty,-M)\big)>0$. For $\eta>0$ small enough, there exist
-$\lambda^*\in\mathcal R_\eta^L(m,B)$, an interval $I$ with $P(I)>0$, and
-$\eta_0>0$, such that $g(\lambda^*;x)\ge\log(1+\eta_0)$ for every $x\in I$. If
+Let $P\in\mathcal P_m$ and $P\big((m,\infty)\cup(-\infty,-M)\big)>0$. For $\eta>0$
+small enough, there exist $\lambda^*\in\mathcal R_\eta^L(m,B)$, an interval $I$
+with $P(I)>0$, and $\eta_0>0$, such that $g(\lambda^*;x)\ge\log(1+\eta_0)$ for
+every $x\in I$. If
 \[
-\beta \;>\; 1 \;-\; \frac{2\gamma_0\,\mu(\eta,P)\,\log(1+\eta_0)}{G(\eta)^2},
+\beta \;>\; 1 \;-\; \frac{\log(1+\eta_0)^2}{2D(\eta)^2G(\eta)^2},
 \]
-then for WiSER-Online$(\eta,\beta)$, $\mathbb P_P(\hat T_\gamma<\infty)=1$ for every
-$\gamma>0$.
+then, run with the matched floor $\delta:=C(\eta)\sqrt{1-\beta}$,
+$C(\eta):=G(\eta)/(\gamma_0D(\eta)\sqrt2)$ -- the same formula, evaluated at
+$\beta=\beta(\gamma)$, that fixes $\delta(\gamma)$ in
+Theorem~\ref{thm:online-tracking}, so both theorems describe the same detector --
+WiSER-Online$(\eta,\beta,\delta)$ has $\mathbb P_P(\hat T_\gamma<\infty)=1$ for
+every $\gamma>0$. Assumption~\ref{ass:nondegen} is not needed for this theorem.
 \end{theorem}
 
 The proof is given in Appendix~\ref{app:online}, D.10. In outline: fix a window
-$[\sigma,\sigma+K-1]$ starting after the transient $n_0(\eta,\beta)$ of
-Lemma~\ref{lem:eigbound}, and apply Lemma~\ref{lem:discregret} with comparator
-$u=\lambda^*$ \emph{on that window alone}. Lemma~\ref{lem:eigbound}, applied with
-$Q=P$ itself (the same law generates every observation, escape block or not), gives
-a window-independent bound $1/\lambda_{\min}(A_n)\le2(1-\beta)/\mu(\eta,P)$
-throughout, so the regret bound's running-cost term contributes at most
-$C_3(\eta,\beta):=\tfrac{G(\eta)^2(1-\beta)}{2\gamma_0\mu(\eta,P)}$ \emph{per step},
-not accumulating from time $1$. If every observation in the window lands in $I$,
-the comparator's own total gain is at least $K\log(1+\eta_0)$, so
-$\log\hat Z_{\sigma,\sigma+K-1}\ge K\big[\log(1+\eta_0)-C_3(\eta,\beta)\big]-C_1(\eta,\beta)$
+$[\sigma,\sigma+K-1]$ starting after the transient $n_0(\beta)$ of
+Lemma~\ref{lem:eigbound} (now a fixed, deterministic function of $\beta$ alone, not
+of $P$), and apply Lemma~\ref{lem:discregret} with comparator $u=\lambda^*$
+\emph{on that window alone}. Lemma~\ref{lem:eigbound}'s deterministic bound gives
+$1/\lambda_{\min}(A_n)\le2(1-\beta)/\delta$ throughout the window, so the regret
+bound's running-cost term contributes at most
+$C_3(\eta,\beta,\delta):=\tfrac{G(\eta)^2(1-\beta)}{2\gamma_0\delta}$ per step, and
+Lemma~\ref{lem:discregret}'s new floor term contributes a further
+$C_4(\delta):=\gamma_0\delta D(\eta)^2$ per step, neither accumulating from time
+$1$. Minimizing $C_3+C_4$ over $\delta>0$ by the AM--GM inequality
+$a\delta+b/\delta\ge2\sqrt{ab}$ (with $a=\gamma_0D(\eta)^2$,
+$b=G(\eta)^2(1-\beta)/(2\gamma_0)$) gives the stated $\delta$ and minimal value
+$D(\eta)G(\eta)\sqrt{2(1-\beta)}$; the displayed condition on $\beta$ is exactly
+what makes this minimal value less than $\log(1+\eta_0)$. If every observation in
+the window lands in $I$, the comparator's own total gain is at least
+$K\log(1+\eta_0)$, so
+$\log\hat Z_{\sigma,\sigma+K-1}\ge K\big[\log(1+\eta_0)-C_3-C_4\big]-C_1(\eta,\beta,\delta)$
 for a constant $C_1$ not depending on $K$ or $\sigma$. The displayed condition on
 $\beta$ makes the bracket strictly positive, so this grows without bound in $K$;
 since a block of $K$ consecutive observations landing in $I$ recurs infinitely
@@ -1356,14 +1430,17 @@ Borel--Cantelli, exactly as in Theorem~\ref{thm:boundedescape}'s proof), choosin
 $K$ large enough forces $\hat R_n\ge\hat Z_{\sigma,n}$ above any $\gamma$ at the end
 of some such block.
 
-This result needs no
-modification of WiSER-Online: the same construction of Section~\ref{sec:online-construction}
-suffices, in the parameter regime the displayed threshold identifies. Unlike
+This result needs no further modification of WiSER-Online beyond the floor
+$\delta I$ already introduced at Section~\ref{sec:online-construction}: the same
+construction suffices, run with the matched $\delta$ the theorem specifies, in the
+parameter regime the displayed threshold identifies. The threshold on $\beta$
+depends on $P$ only through $\eta_0$, not otherwise. Unlike
 Theorems~\ref{thm:online-bigjump} and~\ref{thm:online-safezone}, which hold for
-every $\eta,\beta\in(0,1)$, Theorem~\ref{thm:online-escape}'s threshold on $\beta$
-depends on $P$ through $\eta_0$ and $\mu(\eta,P)$ -- a real cost of having a single
-trajectory rather than a mixture, not a hidden gap: no fixed $\beta<1$ is
-unconditionally unsafe against \emph{every} escape-mass $P$ simultaneously, since
+every $\eta,\beta\in(0,1)$ (with any fixed $\delta>0$), Theorem~\ref{thm:online-escape}'s
+threshold on $\beta$ still depends on $P$ through $\eta_0$ -- a real cost of
+having a single trajectory rather than a mixture, not a hidden gap: no fixed
+$\beta<1$ is unconditionally unsafe against \emph{every} escape-mass $P$
+simultaneously, since
 $\eta_0$ can be made arbitrarily small by placing the escape mass arbitrarily close
 to the boundary of $[-M,m]$. For any \emph{given} $P$, though, the threshold is
 finite and strictly below $1$, and it is exactly the regime $\beta\to1$ that
@@ -1388,9 +1465,8 @@ and WiSER-Online -- empirically once executed.
 \subsection{Tier 1: WiSER-Online, delay uniform in the change-point}
 \label{sec:experiments-tier1}
 
-Theorem~\ref{thm:online-tracking} is, at present, supported only by the mechanism
-check of Section~\ref{sec:online-construction} -- that discounting keeps
-$\lambda_{\min}(A_n)$ bounded uniformly in $n$ -- not by a measurement of the
+Theorem~\ref{thm:online-tracking} is established by proof (Lemma~\ref{lem:eigbound}
+gives the eigenvalue floor deterministically), but not yet by a measurement of the
 detector's actual delay or ARL. This is the most direct gap to close, and the
 cheapest: a small, targeted experiment, not the full benchmark of Tier~3.
 
@@ -1403,13 +1479,14 @@ $\mathcal R^L(m,B)$ (a shifted lognormal or Fr\'echet) -- rather than all eighte
 same ratio of empirical delay to $\log\gamma/\mathrm{KL}_{\inf}(Q;m)$ as for
 WiSER-Unif, \emph{and}, on top of that, vary the change-point $\tau$ itself (e.g.\
 $\tau\in\{10,10^3,5\times10^4\}$) on a fixed distribution: Theorem~\ref{thm:online-tracking}'s
-guarantee is uniform in $\tau$, a property a fixed-$\tau$ experiment cannot probe,
-so varying $\tau$ directly is necessary to see it.
+upper bound on empirical delay is uniform in $\tau$, a property a fixed-$\tau$
+experiment cannot probe, so varying $\tau$ directly is necessary to see it.
 \item \emph{Free parameter to fix before running.} The discount schedule
 $W(\gamma)$: pick one explicit choice satisfying $W(\gamma)\to\infty$,
-$W(\gamma)=o(\log\gamma)$ (e.g.\ $W(\gamma)=\sqrt{\log\gamma}$), and report it in
-the caption, since Theorem~\ref{thm:online-tracking} holds for the whole family but
-a concrete run needs one member of it.
+$W(\gamma)=\Theta((\log\gamma)^{1-\varsigma})$ for some $\varsigma\in(0,1)$ (e.g.\
+$W(\gamma)=\sqrt{\log\gamma}$), and report it in the caption, since
+Theorem~\ref{thm:online-tracking} holds for the whole family but a concrete run
+needs one member of it.
 \end{itemize}
 
 \subsection{Tier 2: WiSER-Edge against WiSER-Unif at finite sample}
@@ -2236,21 +2313,24 @@ and expanding the squared $A_n$-distance before projection gives, after rearrang
 g_n^\top d_n \;\le\; \gamma_0\big(\|d_n\|_{A_n}^2-\|d_{n+1}\|_{A_n}^2\big) +
 \tfrac1{4\gamma_0}g_n^\top A_n^{-1}g_n.
 \]
-Since $A_n=\beta A_{n-1}+g_ng_n^\top$, $\|d_n\|^2_{A_n}=\beta\|d_n\|^2_{A_{n-1}}+
-(g_n^\top d_n)^2$, and combining with the exp-concavity bound above, the
-$(g_n^\top d_n)^2$ terms cancel, leaving
+Since $A_n=\beta A_{n-1}+g_ng_n^\top+\delta I$, $\|d_n\|^2_{A_n}=\beta\|d_n\|^2_{A_{n-1}}+
+(g_n^\top d_n)^2+\delta\|d_n\|^2$, and combining with the exp-concavity bound above,
+the $(g_n^\top d_n)^2$ terms cancel, leaving
 \[
 \ell(\hat\lambda_n;X_n)-\ell(u;X_n) \;\le\; \gamma_0\big(\beta\|d_n\|^2_{A_{n-1}}-
-\|d_{n+1}\|^2_{A_n}\big) + \tfrac1{4\gamma_0}g_n^\top A_n^{-1}g_n.
+\|d_{n+1}\|^2_{A_n}\big) + \gamma_0\delta\|d_n\|^2 + \tfrac1{4\gamma_0}g_n^\top A_n^{-1}g_n.
 \]
 Summing over $n=\tau,\ldots,\tau+\ell-1$, the bracketed terms telescope up to the
 sign of $(\beta-1)\sum_{n>\tau}\|d_n\|_{A_{n-1}}^2\le0$, which only helps, leaving
 $\gamma_0\beta\|d_\tau\|^2_{A_{\tau-1}}$ as the only boundary term (the one at
-$\tau+\ell$ is dropped, being nonnegative and on the wrong side of the inequality).
-Since $A_n\preceq\bar A(\beta)I$ for every $n\ge0$ -- by induction,
-$\|A_n\|\le\beta\|A_{n-1}\|+G(\eta)^2\le\varepsilon_0+G(\eta)^2/(1-\beta)$ -- and
-$\|d_\tau\|\le D(\eta)$, the boundary term is at most $\gamma_0\beta
-D(\eta)^2\bar A(\beta)$, not depending on $\tau$ or $\ell$. Bounding
+$\tau+\ell$ is dropped, being nonnegative and on the wrong side of the inequality),
+and the new term $\gamma_0\delta\sum_{n=\tau}^{\tau+\ell-1}\|d_n\|^2$ does not
+telescope away, surviving as a running sum bounded by $\gamma_0\delta D(\eta)^2\ell$
+since $\|d_n\|\le D(\eta)$ for every $n$ (Lemma~\ref{lem:onsgrad}). Since
+$A_n\preceq\bar A(\beta,\delta)I$ for every $n\ge0$ -- by induction,
+$\|A_n\|\le\beta\|A_{n-1}\|+\delta+G(\eta)^2\le\varepsilon_0+(\delta+G(\eta)^2)/(1-\beta)$
+-- and $\|d_\tau\|\le D(\eta)$, the boundary term is at most $\gamma_0\beta
+D(\eta)^2\bar A(\beta,\delta)$, not depending on $\tau$ or $\ell$. Bounding
 $g_n^\top A_n^{-1}g_n\le G(\eta)^2/\lambda_{\min}(A_n)$ gives the stated inequality.
 \end{proof}
 
@@ -2273,64 +2353,186 @@ point, so $Q$ cannot concentrate on a null set. Thus $\Sigma(\lambda)\succ0$
 everywhere on the compact set, and its smallest eigenvalue, continuous and
 everywhere positive, attains a positive minimum $\mu(\eta,Q)$.
 
-\emph{Almost-sure bound on $\lambda_{\min}(A_n)$.} Fix a unit vector $v$ and write
-$Y_n:=(v^\top g_n)^2$. Since $\hat\lambda_n$ is $\mathcal F_{n-1}$-measurable and
-$X_n$ is independent of $\mathcal F_{n-1}$ with law $Q$ (for $n>\tau$; the argument
-is identical, with $P$ in place of $Q$, if Assumption~\ref{ass:nondegen} is also
-assumed for the pre-change law, needed only to control the burn-in), $\mathbb
-E[Y_n\mid\mathcal F_{n-1}]=v^\top\Sigma(\hat\lambda_n)v\ge\mu(\eta,Q)$ surely, while
-$0\le Y_n\le G(\eta)^2$. The bounded martingale difference sequence
-$Y_n-\mathbb E[Y_n\mid\mathcal F_{n-1}]$ obeys the strong law for martingale
-differences (e.g. via Azuma-Hoeffding applied along a subsequence of partial sums,
-or the martingale SLLN of Chow), giving $\ell^{-1}\sum_{n=\tau}^{\tau+\ell-1}Y_n\to$
-a limit at least $\mu(\eta,Q)$ almost surely as $\ell\to\infty$, uniformly over the
-finitely many directions $v$ needed to control $\lambda_{\min}$ of a $2\times2$
-matrix. Consequently $v^\top A_n v=\sum_{k\le n}\beta^{n-k}Y_k\ge(1-\beta)^{-1}
-\mu(\eta,Q)/2$ for all $n\ge\tau+n_0(\eta,\beta)$ and some finite, almost surely
-bounded $n_0(\eta,\beta)$ -- the discounted partial sum is, up to a vanishing
-transient, a weighted average of $Y_k$ with weights summing to $1/(1-\beta)$, and the
-weighted average inherits the same almost-sure lower bound as the plain average once
-enough recent terms are included.
+\emph{Deterministic eigenvalue floor.} This is elementary induction on $n\ge0$,
+using the modified update $A_n=\beta A_{n-1}+g_ng_n^\top+\delta I$ for $n\ge1$ and
+the true initialization $A_0=\varepsilon_0I$. The base case $n=0$ is exactly the
+claimed bound's value there, $\varepsilon_0\beta^0+\delta\cdot0=\varepsilon_0$. For
+the inductive step, drop the positive semidefinite term $g_ng_n^\top\succeq0$ to
+get $A_n\succeq\beta A_{n-1}+\delta I$, and apply the inductive hypothesis
+$A_{n-1}\succeq\big[\varepsilon_0\beta^{n-1}+\delta\tfrac{1-\beta^{n-1}}{1-\beta}
+\big]I$:
+\[
+A_n \;\succeq\; \beta\Big[\varepsilon_0\beta^{n-1}+\delta\,\frac{1-\beta^{n-1}}
+{1-\beta}\Big]I + \delta I \;=\; \Big[\varepsilon_0\beta^{n} +
+\delta\,\frac{\beta-\beta^{n}+1-\beta}{1-\beta}\Big]I \;=\;
+\Big[\varepsilon_0\beta^{n}+\delta\,\frac{1-\beta^{n}}{1-\beta}\Big]I,
+\]
+which is exactly the claimed bound at $n$. No probability, martingale, or
+distributional assumption enters this argument: it is a statement about every
+sample path of the deterministic recursion defining $A_n$ given $(g_1,\ldots,
+g_n)$, whatever values these happen to take -- and in particular it refers to
+absolute time $n$, not to any change-point $\tau$, since the recursion and its
+initialization $A_0=\varepsilon_0I$ are fixed once and do not depend on which
+$\tau$ a later argument considers. Taking $n_0(\beta):=\lceil\log(1/2)/
+\log\beta\rceil$ makes $\beta^{n_0(\beta)}\in(\beta/2,\,1/2]$ (since
+$n_0(\beta)\ge\log(1/2)/\log\beta$ gives $\beta^{n_0(\beta)}\le1/2$, dividing by the
+negative $\log\beta$, and $n_0(\beta)<\log(1/2)/\log\beta+1$ gives
+$\beta^{n_0(\beta)}>\beta/2$ the same way), so $\beta^n\le1/2$ for every
+$n\ge n_0(\beta)$, giving $\lambda_{\min}(A_n)\ge\delta\cdot\tfrac12/(1-\beta)$
+there; and for the remaining, finitely many $0\le n<n_0(\beta)$, $\beta^n>\beta/2$
+gives $\lambda_{\min}(A_n)>\varepsilon_0\beta/2$ directly from the displayed bound.
 \end{proof}
 
 \subsection{Proof of Theorem~\ref{thm:online-tracking} (WiSER-Online matches the
-sharp rate, uniformly in $\tau$)}
+sharp rate)}
 
 \begin{proof}
 Fix $\varepsilon>0$ and apply Lemma~\ref{lem:discregret} with $u=\lambda^{Q,\eta}$
-(attaining $\mathrm{KL}_{\inf,\eta}^L(Q,m)=:I_Q^\eta$, Lemma~\ref{lem:fixedpoint}):
-for $n=\tau+\ell-1$ with $\ell\ge n_0(\eta,\beta(\gamma))$,
-Lemma~\ref{lem:eigbound} bounds every term $1/\lambda_{\min}(A_n)$ in the running
-sum by $2(1-\beta(\gamma))/\mu(\eta,Q)$ once $n\ge\tau+n_0(\eta,\beta(\gamma))$, and
-by $1/\varepsilon_0$ (at worst) for the finitely many earlier, transient terms, so
+(attaining $\mathrm{KL}_{\inf,\eta}^L(Q,m)=:I_Q^\eta$, Lemma~\ref{lem:fixedpoint})
+over the window $[\tau,\tau+\ell-1]$. Lemma~\ref{lem:eigbound}'s deterministic
+bound, stated in absolute time, gives every term $1/\lambda_{\min}(A_n)$ with
+$n\ge n_0(\beta(\gamma))$ at most $2(1-\beta(\gamma))/\delta(\gamma)$, and every
+term with $0\le n<n_0(\beta(\gamma))$ at most $2/(\varepsilon_0\beta(\gamma))$
+(Lemma~\ref{lem:eigbound}'s transient bound $\lambda_{\min}(A_n)>\varepsilon_0
+\beta(\gamma)/2$ there); since $n_0(\beta(\gamma))$ does not depend on $\tau$, at
+most $n_0(\beta(\gamma))$ terms of the window ever fall in the second case (none
+at all once $\tau\ge n_0(\beta(\gamma))$), so
 \[
 \log\hat Z_{\tau,\tau+\ell-1} \;\ge\; \ell\,I_Q^\eta \;-\;
-\gamma_0\beta(\gamma)D(\eta)^2\bar A(\beta(\gamma)) \;-\;
-\frac{G(\eta)^2}{2\gamma_0}\Big[n_0(\eta,\beta(\gamma))/\varepsilon_0 +
-\ell\cdot\frac{2(1-\beta(\gamma))}{\mu(\eta,Q)}\Big] \;-\; o(\ell),
+\gamma_0\beta(\gamma)D(\eta)^2\bar A(\beta(\gamma),\delta(\gamma)) \;-\;
+\gamma_0\delta(\gamma)D(\eta)^2\,\ell \;-\;
+\frac{G(\eta)^2}{2\gamma_0}\Big[\frac{2\,n_0(\beta(\gamma))}{\varepsilon_0\beta(\gamma)} +
+\ell\cdot\frac{2(1-\beta(\gamma))}{\delta(\gamma)}\Big] \;-\; o(\ell),
 \]
 where the $o(\ell)$ collects the gap between $\ell(\hat\lambda_n;X_n)-\ell(u;X_n)$
 summed and $\log\hat Z_{\tau,\tau+\ell-1}-\ell I_Q^\eta$ itself, which vanishes by
 the strong law exactly as in Proposition~\ref{prop:ach-as}'s proof (Appendix B.3,
 Step~3): $\ell^{-1}\sum_ig(\lambda^{Q,\eta};X_i)\to I_Q^\eta$ a.s.\ under $Q$. None
-of the boundary terms depend on $\tau$. Writing $W=W(\gamma)=1/(1-\beta(\gamma))$,
-the two correction terms are $O(W(\gamma))$ and $O(\ell/W(\gamma))$ respectively.
-Converting to the stopping time exactly as in Proposition~\ref{prop:ach-as}'s
-closing step (Appendix B.3, Step~3), and using $\ell\sim\log\gamma/I_Q^\eta$ at the
-threshold,
+of the boundary terms depend on $\tau$: $n_0(\beta(\gamma))$ is a deterministic
+function of $\beta(\gamma)$ alone, and since $\beta(\gamma)\to1$, the factor
+$2/(\varepsilon_0\beta(\gamma))$ is bounded, so this term is
+$O(n_0(\beta(\gamma)))=O(W(\gamma))$, the same order as the catch-up term.
+Writing $W=W(\gamma)=1/(1-\beta(\gamma))$ and
+$\delta(\gamma)=C(\eta)\sqrt{1-\beta(\gamma)}=C(\eta)/\sqrt{W(\gamma)}$ for
+$C(\eta):=G(\eta)/(\sqrt2\,\gamma_0D(\eta))$, the catch-up term is $O(W(\gamma))$,
+the new floor-regret term $\gamma_0\delta(\gamma)D(\eta)^2\ell=
+\gamma_0C(\eta)D(\eta)^2\ell/\sqrt{W(\gamma)}$ is $O(\ell/\sqrt{W(\gamma)})$, and
+the eigenvalue-running-cost term is
+$\tfrac{G(\eta)^2}{2\gamma_0}\ell\cdot\tfrac{1-\beta(\gamma)}{\delta(\gamma)}
+=\tfrac{G(\eta)^2}{2\gamma_0C(\eta)}\ell/\sqrt{W(\gamma)}$, also
+$O(\ell/\sqrt{W(\gamma)})$. Converting to the stopping time exactly as in
+Proposition~\ref{prop:ach-as}'s closing step (Appendix B.3, Step~3), and using
+$\ell\sim\log\gamma/I_Q^\eta$ at the threshold,
 \[
 \frac{(\hat T_\gamma-\tau+1)^+}{\log\gamma} \;\le\;
-\frac1{I_Q^\eta}\Big(1+O\big(W(\gamma)/\log\gamma\big)+O\big(1/W(\gamma)\big)\Big)
+\frac1{I_Q^\eta}\Big(1+O\big(W(\gamma)/\log\gamma\big)+O\big(1/\sqrt{W(\gamma)}\big)\Big)
 \]
-eventually almost surely, uniformly in $\tau$ since the right side does not mention
-$\tau$. With $W(\gamma)\to\infty$ and $W(\gamma)=o(\log\gamma)$, both correction
-terms vanish as $\gamma\to\infty$, giving $\limsup_\gamma\sup_\tau(\hat
-T_\gamma-\tau+1)^+/\log\gamma\le1/I_Q^\eta$. The matching $\liminf\ge1/I_Q^\eta$ is
-immediate from $\hat R_n\le n\cdot\sup_{\mathcal R_\eta^L(m,B)}h$ growing at most
-exponentially at rate bounded by the same quantity (the argument of
-Theorem~\ref{thm:arl-online}, applied to the undiscounted detection statistic).
-Combining gives the stated limit, and $\eta\to0$ recovers $1/I_Q$ via
-Lemma~\ref{lem:etalimit}.
+eventually almost surely, at a rate not depending on $\tau$, since the right side
+does not mention $\tau$; this is exactly
+$\sup_{\tau\ge1}\mathbb P_{\tau,Q}((\hat T_\gamma-\tau+1)^+/\log\gamma>1/I_Q^\eta+
+\varepsilon)\to0$, since the bound and the strong law's own rate (Proposition~
+\ref{prop:ach-as}'s proof) hold with constants depending only on $\gamma$, not on
+$\tau$ or on the realization. With $W(\gamma)\to\infty$ and $W(\gamma)=o(\log
+\gamma)$, both correction terms vanish as $\gamma\to\infty$ (the second since
+$\sqrt{W(\gamma)}\to\infty$ too), giving $\limsup_\gamma(\hat
+T_\gamma-\tau+1)^+/\log\gamma\le1/I_Q^\eta$.
+
+For the matching $\liminf\ge1/I_Q^\eta$ along the whole schedule, fix $\tau$. For
+each integer $W\ge1$, running WiSER-Online with the fixed parameters
+$\beta_W:=1-1/W$, $\delta_W:=C(\eta)/\sqrt W$ (i.e.\ with $\gamma$ held at any
+value giving $W(\gamma)=W$) produces a predictable trajectory $\hat\lambda_i^{(W)}
+\in\mathcal R_\eta^L(m,B)$, $i\ge1$; write $Y_i^{(W)}:=g(\hat\lambda_i^{(W)};X_i)$
+for $i\ge\tau$. As above, $\mathbb E[Y_i^{(W)}\mid\mathcal F_{i-1}]\le I_Q^\eta$
+surely, whatever $\hat\lambda_i^{(W)}$ turns out to be. Unlike a supermartingale's
+range, which need not be $o(j)$ without a strong law tailored to the specific
+process, split
+\[
+Y_i^{(W)}-I_Q^\eta \;=\; \underbrace{\big(\mathbb E[Y_i^{(W)}\mid\mathcal
+F_{i-1}]-I_Q^\eta\big)}_{=:a_i^{(W)}\,\le\,0,\ \mathcal F_{i-1}\text{-measurable}}
+\;+\; \underbrace{\big(Y_i^{(W)}-\mathbb E[Y_i^{(W)}\mid\mathcal
+F_{i-1}]\big)}_{=:d_i^{(W)},\text{ a martingale difference}},
+\]
+so that with $A_j^{(W)}:=\sum_{i=\tau}^{\tau+j-1}a_i^{(W)}$ (nonincreasing in $j$)
+and $M_j^{(W)}:=\sum_{i=\tau}^{\tau+j-1}d_i^{(W)}$ (a martingale, $M_0^{(W)}=0$),
+$S_j^{(W)}:=\sum_{i=\tau}^{\tau+j-1}(Y_i^{(W)}-I_Q^\eta)=A_j^{(W)}+M_j^{(W)}$
+satisfies, for $\ell\ge j\ge0$,
+\[
+S_\ell^{(W)}-S_j^{(W)} \;\le\; M_\ell^{(W)}-M_j^{(W)} \;\le\;
+2\max_{0\le i\le\ell}|M_i^{(W)}|,
+\]
+using $A_\ell^{(W)}\le A_j^{(W)}$. On $\mathcal R_\eta^L(m,B)$, $g(\lambda;x)=\log
+h_\lambda(x)$ is bounded above by $O(\log(1+|x|))$ uniformly in $\lambda$ (the
+coefficients are bounded there by Lemma~\ref{lem:onsgrad}'s diameter bound
+$D(\eta)$) and below by $\log c(\eta)$ (same lemma), so $V(\eta):=
+\sup_{\lambda\in\mathcal R_\eta^L(m,B)}\mathrm{Var}_Q(g(\lambda;X))<\infty$ by the
+same continuity-plus-compactness argument used above for $\mu(\eta,Q)$'s
+positivity; hence $\mathrm{Var}(d_i^{(W)}\mid\mathcal F_{i-1})=\mathrm{Var}
+(Y_i^{(W)}\mid\mathcal F_{i-1})\le V(\eta)$ uniformly in $i$ and in $W$ -- the bound
+depends only on the fixed compact set $\mathcal R_\eta^L(m,B)$, not on which point
+of it $\hat\lambda_i^{(W)}$ happens to be. Doob's $L^2$ maximal inequality then
+gives, for every $\ell\ge1$ and $x>0$,
+\[
+\mathbb P\Big(\max_{0\le j\le\ell}|M_j^{(W)}|\ge x\Big) \;\le\; \frac{V(\eta)\,
+\ell}{x^2}.
+\]
+A strong law applied once, for one fixed $W$, would only give almost-sure control
+at that $W$; since the trajectory $\hat\lambda_i^{(W)}$ -- and hence $M^{(W)}$ --
+genuinely changes with $\gamma$ through $\beta(\gamma),\delta(\gamma)$, almost-sure
+control along the whole schedule $\gamma\to\infty$ needs a Borel--Cantelli argument
+over the countably many values $W=1,2,3,\ldots$ actually taken. For integer $W$,
+let $\Gamma_W:=\{\gamma:W(\gamma)=W\}$ and $\ell(\gamma):=\lceil\log\gamma/
+I_Q^\eta\rceil$. The hypothesis $W(\gamma)=\Theta((\log\gamma)^{1-\varsigma})$
+gives constants $0<c_1\le c_2<\infty$ (depending on the schedule) with
+$c_1W^{1/(1-\varsigma)}\le\ell(\gamma)\le c_2W^{1/(1-\varsigma)}$ for every
+$\gamma\in\Gamma_W$ and all large $W$; fix $\varepsilon>0$ and apply the maximal
+inequality with $\ell=c_2W^{1/(1-\varsigma)}$ and $x=\varepsilon
+c_1W^{1/(1-\varsigma)}$:
+\[
+\mathbb P\Big(\max_{0\le j\le c_2W^{1/(1-\varsigma)}}|M_j^{(W)}|\ge\varepsilon
+c_1W^{1/(1-\varsigma)}\Big) \;\le\; \frac{V(\eta)c_2}{\varepsilon^2c_1^2}\,
+W^{-1/(1-\varsigma)}.
+\]
+Since $\varsigma\in(0,1)$ makes $1/(1-\varsigma)>1$, $\sum_{W\ge1}
+W^{-1/(1-\varsigma)}<\infty$ (this is exactly where the sharpened rate hypothesis
+on $W(\gamma)$ is used: at the bare hypothesis $W(\gamma)=o(\log\gamma)$ alone the
+exponent degenerates and this sum need not converge). By Borel--Cantelli, almost
+surely only finitely many $W$ violate the displayed bound; since every $\gamma\in
+\Gamma_W$ has $\ell(\gamma)\in[c_1W^{1/(1-\varsigma)},c_2W^{1/(1-\varsigma)}]$,
+this gives
+\[
+\max_{0\le j\le\ell(\gamma)}\big|M_j^{(W(\gamma))}\big| \;=\; o(\ell(\gamma))
+\qquad\text{almost surely as }\gamma\to\infty.
+\]
+Writing $\hat\lambda_i:=\hat\lambda_i^{(W(\gamma))}$, $\ell:=\ell(\gamma)$,
+$n:=\tau+\ell-1$, and combining with $S_\ell^{(W)}-S_j^{(W)}\le2\max_{0\le i\le
+\ell}|M_i^{(W)}|$ above,
+\[
+\max_{\tau\le k\le n}\sum_{i=k}^ng(\hat\lambda_i;X_i) \;=\; \max_{0\le j<\ell}
+\big[(\ell-j)I_Q^\eta+S_\ell^{(W(\gamma))}-S_j^{(W(\gamma))}\big] \;\le\;
+\ell\,I_Q^\eta+o(\ell) \qquad\text{a.s.\ as }\gamma\to\infty,
+\]
+using $I_Q^\eta\ge0$. For the finitely many pre-change factors $k<\tau$, dual
+feasibility gives $h_\lambda(x)\ge0$ for every $\lambda\in\mathcal R^L(m,B)$ and
+every $x$, so $\hat Z_{k,\tau-1}=\prod_{i=k}^{\tau-1}h_{\hat\lambda_i}(X_i)\le
+\prod_{i=1}^{\tau-1}\sup_{\lambda\in\mathcal R_\eta^L(m,B)}h_\lambda(X_i)=:K_\tau$,
+where each factor $\sup_\lambda h_\lambda(X_i)$ -- the supremum of a continuous
+function over the compact set $\mathcal R_\eta^L(m,B)$ -- is finite, so $K_\tau$ is
+an almost surely finite constant depending only on the finitely many pre-change
+observations $X_1,\ldots,X_{\tau-1}$, and in particular not on $\gamma$ or on $W$.
+Hence $\hat Z_{k,n}=\hat Z_{k,\tau-1}\hat Z_{\tau,n}\le\max\{1,K_\tau\}
+\max_{\tau\le k\le n}\hat Z_{k,n}$ for every $k<\tau$, giving $\hat R_n=
+\sum_{k=1}^n\hat Z_{k,n}\le n\max\{1,K_\tau\}\max_{\tau\le k\le n}\hat Z_{k,n}$, so
+\[
+\log\hat R_n \;\le\; \log n+\log\max\{1,K_\tau\}+\ell\,I_Q^\eta+o(\ell) \qquad
+\text{a.s.\ as }\gamma\to\infty,
+\]
+and since $\log n+\log\max\{1,K_\tau\}$ is fixed (depending on $\tau$ but not on
+$\gamma$) while $\ell=\ell(\gamma)\to\infty$, this gives $\liminf_\gamma(\hat
+T_\gamma-\tau+1)^+/\log\gamma\ge1/I_Q^\eta$ almost surely. This lower-bound
+argument's rate of almost-sure convergence is not shown to be independent of
+$\tau$ (it enters through $K_\tau$ and through the starting point of the
+Borel--Cantelli argument). Combining the two bounds gives the stated limit for
+each fixed $\tau$, and $\eta\to0$ recovers $1/I_Q$ via Lemma~\ref{lem:etalimit}.
 \end{proof}
 
 \subsection{Proof of Lemma~\ref{lem:online-margin} (A uniform margin on the
@@ -2438,43 +2640,52 @@ $\eta_0:=h_{\lambda^*}(y^*)-1>0$. By continuity of $(\lambda,x)\mapsto h_\lambda
 there is a neighborhood $I$ of $y^*$ with $P(I)>0$ (by choice of $y^*$) on which
 $g(\lambda^*;x)\ge\log(1+\eta_0/2)$; relabel $\eta_0/2$ as $\eta_0$.
 
-\emph{The window argument.} Let $n_0=n_0(\eta,\beta)$ be the threshold of
-Lemma~\ref{lem:eigbound} applied with $Q=P$ (valid since $P$ satisfies
-Assumption~\ref{ass:nondegen} by hypothesis), so $\lambda_{\min}(A_n)\ge
-\tfrac12\mu(\eta,P)/(1-\beta)$ a.s.\ for every $n\ge n_0$. Fix any $\sigma\ge n_0$
-and $K\ge1$, and apply Lemma~\ref{lem:discregret} over the window
-$[\sigma,\sigma+K-1]$ with comparator $u=\lambda^*$:
+\emph{The window argument.} Let $\delta:=\dfrac{G(\eta)\sqrt{1-\beta}}{\gamma_0D(\eta)
+\sqrt2}$ as in the theorem statement, and let $n_0=n_0(\beta)$ be the deterministic
+threshold of Lemma~\ref{lem:eigbound} (a function of $\beta$ alone -- no
+distributional hypothesis on $P$ is used here), so
+$\lambda_{\min}(A_n)\ge\delta/(2(1-\beta))$ for every $n\ge n_0$, on every sample
+path. Fix any $\sigma\ge n_0$ and $K\ge1$, and apply Lemma~\ref{lem:discregret} over
+the window $[\sigma,\sigma+K-1]$ with comparator $u=\lambda^*$:
 \[
 \sum_{n=\sigma}^{\sigma+K-1}\big[\ell(\hat\lambda_n;X_n)-\ell(\lambda^*;X_n)\big]
-\;\le\; \gamma_0\beta D(\eta)^2\bar A(\beta) \;+\;
+\;\le\; \gamma_0\beta D(\eta)^2\bar A(\beta,\delta) \;+\; \gamma_0\delta D(\eta)^2\,K
+\;+\;
 \frac{G(\eta)^2}{4\gamma_0}\sum_{n=\sigma}^{\sigma+K-1}\frac1{\lambda_{\min}(A_n)}
-\;\le\; C_1(\eta,\beta) + C_3(\eta,\beta)\,K,
+\;\le\; C_1(\eta,\beta,\delta) + \big(C_3(\eta,\beta,\delta)+C_4(\delta)\big)K,
 \]
-with $C_1(\eta,\beta):=\gamma_0\beta D(\eta)^2\bar A(\beta)$ and
-$C_3(\eta,\beta):=\tfrac{G(\eta)^2}{4\gamma_0}\cdot\tfrac{2(1-\beta)}{\mu(\eta,P)}
-=\tfrac{G(\eta)^2(1-\beta)}{2\gamma_0\mu(\eta,P)}$, using $\sigma\ge n_0$ so every
-term in the window satisfies the eigenvalue bound. Rearranging (recall
+with $C_1(\eta,\beta,\delta):=\gamma_0\beta D(\eta)^2\bar A(\beta,\delta)$,
+$C_3(\eta,\beta,\delta):=\tfrac{G(\eta)^2}{4\gamma_0}\cdot\tfrac{2(1-\beta)}\delta
+=\tfrac{G(\eta)^2(1-\beta)}{2\gamma_0\delta}$, and
+$C_4(\delta):=\gamma_0\delta D(\eta)^2$ (the last from Lemma~\ref{lem:discregret}'s
+floor-regret term), using $\sigma\ge n_0$ so every term in the window satisfies the
+deterministic eigenvalue bound. By the AM--GM inequality,
+$C_3(\eta,\beta,\delta)+C_4(\delta)\ge2\sqrt{C_3(\eta,\beta,\delta)C_4(\delta)}=
+D(\eta)G(\eta)\sqrt{2(1-\beta)}$, with equality at the stated $\delta$ (the
+minimizer of $a\delta+b/\delta$ over $\delta>0$ is $\delta=\sqrt{b/a}$, here
+$a=\gamma_0D(\eta)^2$, $b=G(\eta)^2(1-\beta)/(2\gamma_0)$). Rearranging (recall
 $\ell(\lambda;x)=-g(\lambda;x)$),
 \[
 \sum_{n=\sigma}^{\sigma+K-1} g(\hat\lambda_n;X_n) \;\ge\;
-\sum_{n=\sigma}^{\sigma+K-1} g(\lambda^*;X_n) \;-\; C_1(\eta,\beta) \;-\;
-C_3(\eta,\beta)\,K.
+\sum_{n=\sigma}^{\sigma+K-1} g(\lambda^*;X_n) \;-\; C_1(\eta,\beta,\delta) \;-\;
+D(\eta)G(\eta)\sqrt{2(1-\beta)}\,K.
 \]
 If every $X_n$, $n\in[\sigma,\sigma+K-1]$, lands in $I$, the first sum on the right
 is at least $K\log(1+\eta_0)$, giving
 \[
 \log\hat Z_{\sigma,\sigma+K-1} \;=\; \sum_{n=\sigma}^{\sigma+K-1}g(\hat\lambda_n;X_n)
-\;\ge\; K\big[\log(1+\eta_0)-C_3(\eta,\beta)\big] \;-\; C_1(\eta,\beta).
+\;\ge\; K\big[\log(1+\eta_0)-D(\eta)G(\eta)\sqrt{2(1-\beta)}\big] \;-\;
+C_1(\eta,\beta,\delta).
 \]
-The hypothesis on $\beta$ is exactly $\log(1+\eta_0)>C_3(\eta,\beta)$, so the
-bracket $\theta:=\log(1+\eta_0)-C_3(\eta,\beta)>0$.
+The hypothesis on $\beta$ is exactly $\log(1+\eta_0)>D(\eta)G(\eta)\sqrt{2(1-\beta)}$,
+so the bracket $\theta:=\log(1+\eta_0)-D(\eta)G(\eta)\sqrt{2(1-\beta)}>0$.
 
 \emph{Recurrence of the block.} Partition $\{n_0,n_0+1,\ldots\}$ into disjoint
 consecutive blocks of length $K$. Each block lands entirely in $I$ with probability
 $P(I)^K>0$, independently across blocks (i.i.d.\ data), so by the second
 Borel--Cantelli lemma infinitely many blocks do so almost surely; fix $\gamma>0$
-and $K=K(\gamma):=\lceil(\log\gamma+C_1(\eta,\beta))/\theta\rceil+1$, so that
-$K\theta-C_1(\eta,\beta)>\log\gamma$. Almost surely some block
+and $K=K(\gamma):=\lceil(\log\gamma+C_1(\eta,\beta,\delta))/\theta\rceil+1$, so that
+$K\theta-C_1(\eta,\beta,\delta)>\log\gamma$. Almost surely some block
 $[\sigma,\sigma+K-1]$ with this $K$ lands entirely in $I$, and at its end-time
 $n^*:=\sigma+K-1$,
 \[
@@ -2586,16 +2797,19 @@ $\mathcal R_\eta^L(m,B)$}
 \begin{algorithmic}[1]
 \Require Current multiplier $\hat\lambda\in\mathcal R_\eta^L(m,B)$,
 positive-definite curvature matrix $A\in\mathbb R^{2\times2}$, observation $x$,
-parameters $(m,B,\epsilon,\eta,\beta)$
+parameters $(m,B,\epsilon,\eta,\beta,\delta)$
 \Ensure Updated multiplier $\hat\lambda_{\mathrm{next}}$ and matrix
 $A_{\mathrm{next}}$
 \State $z\gets(x-m,\ |x|^{1+\epsilon}-B)^\top$
 \State $h\gets1+\hat\lambda^\top z$; \quad $g\gets-z/h$ \Comment{$\nabla_\lambda\ell(\hat\lambda)$ for $\ell(\lambda)=-\log(1+\lambda^\top z)$}
-\State $A_{\mathrm{next}}\gets\beta A+gg^\top$ \Comment{curvature: discounted by
-fixed $\beta\in(0,1)$, Section~\ref{sec:online-construction}}
+\State $A_{\mathrm{next}}\gets\beta A+gg^\top+\delta I_2$ \Comment{curvature:
+discounted by fixed $\beta\in(0,1)$, floor reinjected every step by fixed
+$\delta>0$, Section~\ref{sec:online-construction}}
 \State $\tilde\lambda\gets\hat\lambda-\tfrac1{2\gamma_0}A_{\mathrm{next}}^{-1}g$
 \State $\hat\lambda_{\mathrm{next}}\gets\arg\min_{\lambda\in\mathcal
-R_\eta^L(m,B)}\|\lambda-\tilde\lambda\|_2^2$
+R_\eta^L(m,B)}(\lambda-\tilde\lambda)^\top A_{\mathrm{next}}(\lambda-\tilde\lambda)$
+\Comment{projection in the $A_{\mathrm{next}}$-norm, matching
+Lemma~\ref{lem:discregret}'s proof}
 \State \Return $(\hat\lambda_{\mathrm{next}},A_{\mathrm{next}})$
 \end{algorithmic}
 \end{algorithm}
@@ -2612,7 +2826,8 @@ region of Section~\ref{sec:online-construction}.
 $W(\gamma)\to\infty$ with $W(\gamma)=o(\log\gamma)$, initial multiplier
 $\hat\lambda_1\in\mathcal R_\eta^L(m,B)$, initialization $\varepsilon_0>0$
 \Ensure Stopping time $\hat T_\gamma$
-\State $\beta\gets1-1/W(\gamma)$ \Comment{fixed once, from $\gamma$ alone}
+\State $\beta\gets1-1/W(\gamma)$, $\delta\gets\dfrac{G(\eta)}{\sqrt2\,\gamma_0D(\eta)}
+\sqrt{1-\beta}$ \Comment{both fixed once, from $\gamma$ alone}
 \State $\hat R\gets0$, $\hat\lambda\gets\hat\lambda_1$, $A\gets\varepsilon_0I_2$
 \For{$n=1,2,\ldots$}
   \State Observe $X_n$
@@ -2621,7 +2836,7 @@ $\hat\lambda_1\in\mathcal R_\eta^L(m,B)$, initialization $\varepsilon_0>0$
   \If{$\hat R\ge\gamma$}
     \State \Return $n$
   \EndIf
-  \State $(\hat\lambda,A)\gets\textsc{UpdateONS}(\hat\lambda,A,X_n,m,B,\epsilon,\eta,\beta)$
+  \State $(\hat\lambda,A)\gets\textsc{UpdateONS}(\hat\lambda,A,X_n,m,B,\epsilon,\eta,\beta,\delta)$
 \EndFor
 \end{algorithmic}
 \end{algorithm}
