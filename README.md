@@ -1,7 +1,7 @@
 # WiSER
 
 Sequential change-point detection under weak-moment conditions. Research implementation
-of `main.tex`. So far the mathematical core and the three detectors exist; see `docs/progress.md`.
+of `main.tex`. So far the mathematical core, detectors, simulation framework and metrics exist; see `docs/progress.md`.
 
 ## Install and test
 

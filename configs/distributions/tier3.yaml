@@ -1,0 +1,4 @@
+# The 18 configurations of sec:experiments-full (ten with infinite variance).
+# The manuscript does not give their parameters (implementation notes, I-15).
+# Left empty on purpose until the author supplies them.
+instances: []

@@ -1,7 +1,18 @@
 # Progress
 
 ## Current status
-Stages 1–3 complete (2026-12-10). Stage 4 not started.
+Stages 1–3 complete (2026-12-10). Stage 4 framework complete; the 18 benchmark
+configurations are missing (I-15).
+Stage 5 **metrics** complete (2026-12-10); baselines not started, awaiting decisions.
+
+## Stage 5 (metrics only)
+- `evaluation/metrics.py`, `evaluation/aggregation.py`, `scripts/aggregate_results.py`.
+- Notes: `metrics.md`, `baseline_requirements.md`, `distribution_parametrisation.md`.
+- 167 tests passed, 0 failed; ruff and mypy clean.
+
+## Stage 4
+- `distributions/`, `simulation/paths.py`, `simulation/runner.py`, `utils/environment.py`,
+  `configs/distributions/`. Adds PyYAML. All tests pass; ruff and mypy clean.
 
 ## Stage 3 completion
 - `core/polygon.py`, `methods/ons.py`, `methods/wiser_online.py`.
@@ -41,8 +52,8 @@ Stages 1–3 complete (2026-12-10). Stage 4 not started.
 | 1 mathematical core | done |
 | 2 mixture detector | done |
 | 3 WiSER-Online | done (I-2, I-25 open) |
-| 4 simulation | not started (I-15, I-16 open) |
-| 5 evaluation and baselines | not started (I-18–I-21 open) |
+| 4 simulation | framework done; benchmark configurations missing (I-15, I-16) |
+| 5 evaluation and baselines | metrics done; baselines pending (I-18–I-21) |
 | 6–8 experiments | not started |
 | 9 documentation | not started |
 
@@ -58,8 +69,8 @@ the schedule values.
 
 ## Next tasks
 
-1. **Stages 4–5:** simulation, metrics, baselines. Survival pilot before Tier 1 (I-4).
+1. **Baselines**, after decisions in `baseline_requirements.md`. Survival pilot before Tier 1 (I-4).
 2. **Stages 6–8:** Tier 1, Tier 2, Tier 3. Then Stage 9.
 
-Needed from the author: I-24 and I-25 before Stage 6; I-2/I-3 before any theoretical claim about the
+Needed from the author before Stage 6: eta, (K1,K2), m, gamma grid, pre/post pairs; I-2/I-3 before any theoretical claim about the
 online detector's delay; I-15–I-21 before Stages 4–8.

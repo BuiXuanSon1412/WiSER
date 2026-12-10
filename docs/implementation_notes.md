@@ -209,3 +209,45 @@ Which setting Tier 1 uses needs the author's decision; tuning it must use separa
 - Defaults not fixed by the manuscript (I-17): `eps0=1`, `lambda_1` = centre of the largest
   inscribed disc.
 - Speed: about 35 µs per path-step with 100 or more paths; 370 µs for a single path.
+
+## I. Simulation framework (Stage 4)
+
+- `X = loc + scale*Y` for all seven families. This parametrisation is an engineering choice.
+- Moment finiteness is decided from the tail index. Finite values use quadrature of
+  `P(|X|>t)` with an analytic power tail; tested against closed forms.
+- `ass:nondegen` fails for Burr XII with `c<1` (unbounded density); it is flagged.
+- Sampling is by inverse transform from per-path `SeedSequence([seed, path, segment])`,
+  so paths are paired across detectors and change-points and independent of batching.
+- `configs/distributions/tier3.yaml` is intentionally empty (I-15). The Stage 4 criterion
+  "all required instances can be sampled" is therefore not yet met.
+- The runner writes `config.yaml`, `metadata.json`, `raw_results.csv`, `status.json`,
+  `run.log`. Censored paths have an empty stopping time. `metrics.json` and diagnostics
+  files, and the information estimate per instance, belong to Stage 5.
+- No resume of partial runs yet.
+
+## J. Decisions of 2026-12-10 and Stage 5
+
+- **I-24 resolved:** experiments use the manuscript's `BuildQuadrature` (`grid_rule`) with
+  `(K1, K2)` given explicitly. `boundary_fitted_rule` is a diagnostic reference only. §G
+  shows grid resolution affects delay materially, and a fixed grid does not inherit the
+  continuous mixture's constant.
+- **I-25 resolved for initial experiments:** WiSER-Online uses only the manuscript's
+  constants and update. Possible later sensitivity studies: `gamma0`, `W(gamma)`, `eta`,
+  `eps0`, `lambda_1`, projection norm.
+- `eta`, `eps0`, `lambda_1` are not fixed by the manuscript (I-17): `eta` still needs a value.
+- Metric definitions: `metrics.md`. Baselines: `baseline_requirements.md`.
+- **I-15 update:** the 18 laws are in the source's Table 2
+  (`distribution_parametrisation.md`); pre/post pairs are still undefined.
+- **I-26** `main.tex` cites `rana2026minimal` as "Minimal confidence interval for
+  heavy-tailed means"; arXiv:2611.36050v2 is titled "Optimal Rate Confidence Interval for
+  Heavy-Tailed Means". Please check the entry.
+
+### Grid quadrature size and cost (m=0, B=4, eps=0.5; this machine, 500 paths)
+No resolution has been selected.
+
+| K1=K2 | feasible nodes | Edge build (s) | µs per path-step |
+|---|---|---|---|
+| 10 | 78 | 0.04 | 1.3 |
+| 20 | 307 | 0.15 | 5.5 |
+| 40 | 1220 | 0.83 | 40–54 |
+| 80 | 4879 | 2.7 | ~170 |

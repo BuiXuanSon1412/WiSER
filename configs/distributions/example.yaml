@@ -1,0 +1,6 @@
+# Engineering examples for tests and smoke runs. NOT the manuscript's benchmark.
+instances:
+  - label: example_student_t
+    params: {m: 0.0, B: 4.0, epsilon: 0.5}
+    pre: {family: student_t, shape: {df: 3.0}, loc: -0.2, scale: 0.7}
+    post: {family: student_t, shape: {df: 3.0}, loc: 0.6, scale: 0.7}

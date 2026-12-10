@@ -8,6 +8,7 @@ is the weight of the uniform component (the manuscript's mixing ``beta``).
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -69,6 +70,7 @@ def grid_rule(
     edge: tuple[float, float] | None = None,
 ) -> QuadratureRule:
     """Feasible cell centres of a rectangular grid (``alg:quadrature``)."""
+    started = time.perf_counter()
     _check_edge(edge)
     k1, k2 = (resolution, resolution) if isinstance(resolution, int) else resolution
     if k1 < 1 or k2 < 1:
@@ -92,7 +94,8 @@ def grid_rule(
         weights / weights.sum(),
         params,
         {"rule": "grid", "resolution": [k1, k2], "edge": edge,
-         "candidates": len(candidates)},
+         "candidates": len(candidates),
+         "build_seconds": time.perf_counter() - started},
     )
 
 

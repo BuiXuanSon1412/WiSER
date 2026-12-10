@@ -19,6 +19,9 @@ class MixtureDetector(Detector):
         self.rule = rule
         self.reset()
 
+    def metadata(self) -> dict:
+        return dict(self.rule.metadata, nodes=len(self.rule))
+
     def reset(self, paths: int = 1) -> None:
         self.n = 0
         self.node_statistics = np.zeros((paths, len(self.rule)))
