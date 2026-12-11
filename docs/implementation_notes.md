@@ -251,3 +251,61 @@ No resolution has been selected.
 | 20 | 307 | 0.15 | 5.5 |
 | 40 | 1220 | 0.83 | 40–54 |
 | 80 | 4879 | 2.7 | ~170 |
+
+## K. Curvature floor (2026-12-11)
+
+The revised manuscript uses `A_n = beta A_{n-1} + g g' + delta I`,
+`delta = C(eta) sqrt(1-beta)`, `C = G/(sqrt(2) gamma0 D)`. Implemented, with `G = 1/eta`
+(the upper bound) and `D = diam R`. `delta=0` reproduces the previous update.
+The text above in §A, §H and §J predates this revision: I-1 is fixed in `alg:update-ons`,
+I-2 is repaired by the floor, and I-3 is replaced by the revised theorem.
+
+**I-25 update.** `scripts/online_learning_check.py` (one Gaussian law, tau=1, gamma=500,
+eta = 0.01 x inradius, 100 paths). With the manuscript's `gamma0` and `delta`, the rate over
+steps 1000-3000 is 0.037 against `I_Q^eta` = 0.038 for beta = 0.667, 0.99, 0.999; without
+the floor it is -0.03 to -0.02. The start has rate -0.41, so the multiplier does learn.
+Median T at the schedule's beta=0.667 is 193; the multiplier held at the learned point
+gives 75, so the transient dominates delay at this gamma. One instance, not a benchmark.
+
+**I-27 What the floor does here (my analysis).** `delta/(1-beta)` is about 1e7, far above
+`g g'`, so the update is in effect projected gradient descent with step
+`D sqrt(1-beta)/(sqrt(2) G)` (about 2e-4), whatever `gamma0` is. The step is set by `G`,
+hence by `eta` through `G <= 1/eta`; a tighter `G` would change the detector. The regret
+bound's per-step cost `D G sqrt(2(1-beta))` is about 300 here, so the theorem does not
+explain the observed performance. The manuscript should say which `G` is meant.
+
+**Late change-points** (`scripts/online_late_change_check.py`; pre N(-0.2,0.7²), post
+N(0.8,0.7²), gamma=500, 2000 paths, no false alarms before tau). Mean delay:
+
+| tau | 1 | 100 | 500 | 1000 | 2000 | 4000 |
+|---|---|---|---|---|---|---|
+| beta=0.667 (schedule) | 189 | 80 | 90 | 148 | 127 | 126 |
+| beta=0.999 | 81 | 79 | 84 | 89 | 96 | 117 |
+| fixed multiplier near optimum | 79 | 72 | 72 | 72 | – | – |
+
+Under P the multiplier drifts toward the origin corner of `R_eta` (about (0.0013, 0.0012)
+by tau=1000 at beta=0.667), which `eta` bounds. The 2000 and 4000 columns were run with a
+temporary copy of the script.
+The drop from 148 to 127 is explained below (statistic accumulated before tau).
+
+### eta comparison (2026-12-12)
+`scripts/online_late_change_check.py --eta-fraction f`, output in
+`outputs/experiments/online_eta/`; same pair, gamma=500, 2000 paths, shared draws. Mean delay:
+
+| beta, eta/inradius | 1 | 100 | 500 | 1000 | 1500 | 2000 | 4000 |
+|---|---|---|---|---|---|---|---|
+| 0.667, 0.003 | 490 | 366 | 69 | 72 | 79 | 88 | no survivors |
+| 0.667, 0.01 | 189 | 79 | 90 | 148 | 129 | 127 | 127 |
+| 0.667, 0.03 | 118 | 94 | 154 | 153 | 153 | 153 | 153 |
+| 0.999, 0.003 | 855 | 318 | 85 | 69 | 68 | 68 | not run |
+| 0.999, 0.01 | 81 | 79 | 85 | 89 | 93 | 97 | 118 |
+| 0.999, 0.03 | 94 | 228 | 447 | 569 | 632 | 668 | 713 |
+
+The 0.003 run stopped at tau=4000 (empty survivor set; script since fixed, not rerun).
+`scripts/online_pre_change_check.py` (500 paths, beta=0.667, pre-change only): the
+multiplier drifts to the origin corner, where h is near 1 and R grows with n until it
+settles. Median R: 0.01: 162, 223, 230 at n=1000, 1500, 2000; 0.03: 75. For 0.003 the
+settling level exceeds gamma and all paths had alarmed by n=4000. So delay across tau
+mixes the multiplier position with the statistic's head start. The good 0.003 values at
+tau >= 500 occur while the drift passes near the optimum and depend on lambda_1.
+No eta is selected.

@@ -4,6 +4,9 @@ Order per step: evaluate X_n with the predictable multiplier, update the
 (undiscounted) statistic, then update curvature and multiplier. Only the
 curvature is discounted. Stopping is checked by the caller on the returned
 statistic; the later ONS update does not alter it.
+
+The curvature floor is delta = G / (sqrt(2) gamma0 D) * sqrt(1 - beta), with G
+the upper bound 1/eta and D the diameter of R.
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ class OnlineDetector(Detector):
         polygon: InscribedPolygon | None = None,
         record: bool = False,
         gamma0: float | None = None,
+        delta: float | None = None,
     ) -> None:
         if not 0.0 < discount < 1.0:
             raise ValueError(f"curvature discount must lie in (0, 1), got {discount}")
@@ -66,6 +70,15 @@ class OnlineDetector(Detector):
             raise ValueError("gamma0 must be positive")
         self.gamma0 = restricted.gamma0 if gamma0 is None else float(gamma0)
         self.gamma0_source = "manuscript" if gamma0 is None else "override"
+        # None is the manuscript's floor, evaluated with the gamma0 in use.
+        if delta is not None and not delta >= 0:
+            raise ValueError("delta must be non-negative")
+        self.delta = float(delta) if delta is not None else (
+            restricted.gradient_bound
+            / (math.sqrt(2) * self.gamma0 * restricted.diameter_bound)
+            * math.sqrt(1.0 - self.discount)
+        )
+        self.delta_source = "manuscript" if delta is None else "override"
         self.polygon = polygon or InscribedPolygon(restricted)
         start = restricted.region.centre if initial is None else initial
         self.initial = np.asarray(start, dtype=np.float64)
@@ -98,6 +111,8 @@ class OnlineDetector(Detector):
             "metric": self.metric,
             "gamma0": self.gamma0,
             "gamma0_source": self.gamma0_source,
+            "delta": self.delta,
+            "delta_source": self.delta_source,
             "gradient_bound": self.restricted.gradient_bound,
             "diameter_bound": self.restricted.diameter_bound,
             "polygon_vertices": len(self.polygon.vertices),
@@ -140,7 +155,7 @@ class OnlineDetector(Detector):
             self.statistic[rows] = (1.0 + self.statistic[rows]) * h
         gradient = -z_features(x, self.params) / h[:, None]
         update = ons_step(used, self.R[rows], gradient, self.discount, self.gamma0,
-                          self.polygon, self.metric)
+                          self.polygon, self.metric, self.delta)
         if self.record:
             self._record(rows, used, update)
         self.lam[rows] = update.lam

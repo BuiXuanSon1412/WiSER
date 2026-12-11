@@ -47,8 +47,30 @@ def test_matches_a_direct_implementation_of_the_algorithm(setup, rng):
         np.testing.assert_allclose(detector.history["multiplier"][n][0], lam, atol=4e-3)
         assert got == pytest.approx(statistic, rel=2e-2)
         g = -dual_gradient(value, lam, params)
-        A = 0.75 * A + np.outer(g, g)
+        A = 0.75 * A + np.outer(g, g) + detector.delta * np.eye(2)
         lam = inner.project(lam - np.linalg.solve(A, g) / (2 * inner.gamma0), A)
+
+
+def test_manuscript_curvature_floor(setup):
+    inner, _ = setup
+    detector = make(setup, 0.75)
+    G, D, g0 = inner.gradient_bound, inner.diameter_bound, inner.gamma0
+    assert detector.delta == pytest.approx(G * 0.5 / (np.sqrt(2) * g0 * D))
+    assert detector.metadata()["delta_source"] == "manuscript"
+    assert make(setup, delta=0.0).metadata()["delta_source"] == "override"
+
+
+@pytest.mark.parametrize("delta", [0.3, None])
+def test_deterministic_eigenvalue_floor(setup, rng, delta):
+    """lem:eigbound, including repeated (collinear) observations."""
+    detector = make(setup, 0.75, delta=delta, record=True)
+    x = np.concatenate([rng.standard_t(1.7, 50), np.full(100, 0.4)])
+    for value in x:
+        detector.step(value)
+    got = np.array(detector.history["min_eigenvalue"])[:, 0]
+    n = np.arange(1, len(x) + 1)
+    bound = 0.75**n + detector.delta * (1 - 0.75**n) / 0.25
+    assert np.all(got >= bound * (1 - 1e-9))
 
 
 def test_predictable_and_undiscounted(setup, rng):
@@ -99,6 +121,6 @@ def test_one_detector_per_threshold_and_invalid_arguments(setup):
     with pytest.raises(ValueError):
         detector.run(np.zeros(3), 500.0)
     for kwargs in ({"discount": 1.0}, {"eps0": 0.0}, {"metric": "other"},
-                   {"initial": [0.0, 0.0]}, {"gamma0": 0.0}):
+                   {"initial": [0.0, 0.0]}, {"gamma0": 0.0}, {"delta": -1.0}):
         with pytest.raises(ValueError):
             make(setup, **kwargs)

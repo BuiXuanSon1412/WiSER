@@ -74,3 +74,12 @@ def test_singular_curvature_raises_instead_of_regularising(setup):
     with pytest.raises(CurvatureDegeneracyError):
         ons_step(polygon.centre[None], np.zeros((1, 3)), np.array([[1.0, 1.0]]),
                  0.5, 0.1, polygon)
+
+
+def test_factor_update_with_floor_matches_dense(rng):
+    R, A = np.array([[1.0, 0.0, 1.0]]), np.eye(2)
+    for g in rng.normal(size=(30, 2)):
+        R = update_factor(R, g[None], 0.7, floor=0.2)
+        A = 0.7 * A + np.outer(g, g) + 0.2 * np.eye(2)
+        U = np.array([[R[0, 0], R[0, 1]], [0.0, R[0, 2]]])
+        np.testing.assert_allclose(U.T @ U, A, rtol=1e-12)

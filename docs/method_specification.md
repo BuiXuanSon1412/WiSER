@@ -96,7 +96,7 @@ Per step, in this order:
 2. `R̂_n = (1 + R̂_{n−1}) h_λ̂n(X_n)` (never discounted)
 3. stop if `R̂_n ≥ γ`
 4. `g_n = −z(X_n)/h_λ̂n(X_n)`
-5. `A_n = β A_{n−1} + g_n g_nᵀ`
+5. `A_n = β A_{n−1} + g_n g_nᵀ + δ I`, `δ = G √(1−β) / (√2 γ0 D)`
 6. `λ̂_{n+1} = Π_{R_η}(λ̂_n − (1/(2γ0)) A_n^{−1} g_n)` (projection norm: I-1)
 
 `β = 1 − 1/W(γ)`, `W→∞`, `W = o(log γ)`; example `W = ⌈√(log γ)⌉`.

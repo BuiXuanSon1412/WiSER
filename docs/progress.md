@@ -74,3 +74,8 @@ the schedule values.
 
 Needed from the author before Stage 6: eta, (K1,K2), m, gamma grid, pre/post pairs; I-2/I-3 before any theoretical claim about the
 online detector's delay; I-15–I-21 before Stages 4–8.
+
+## 2026-12-11: curvature floor
+- WiSER-Online follows the revised `alg:wiser-online` (`delta` term).
+- 171 tests passed, 0 failed; ruff and mypy clean.
+- Open: which `G` defines `delta` (I-27); behaviour after pre-change data is untested.

@@ -2,7 +2,8 @@
 
 The curvature A = R'R is stored through its upper triangular factor
 (r11, r12, r22) and updated by a Givens rotation, so it stays positive definite
-by construction. No regularisation is added beyond A_0 = eps0 I.
+by construction. A_n = beta A_{n-1} + g g' + delta I, A_0 = eps0 I; delta is the
+manuscript's curvature floor.
 """
 
 from __future__ import annotations
@@ -22,15 +23,26 @@ class CurvatureDegeneracyError(FloatingPointError):
     """A_n is too close to singular to be handled in double precision."""
 
 
-def update_factor(R: FloatArray, g: FloatArray, discount: float) -> FloatArray:
-    """Factor of discount * R'R + g g'."""
-    s = np.sqrt(discount)
-    r11, r12, r22 = s * R[:, 0], s * R[:, 1], s * R[:, 2]
+def _add_rank_one(
+    r11: FloatArray, r12: FloatArray, r22: FloatArray, g: FloatArray
+) -> tuple[FloatArray, FloatArray, FloatArray]:
     new11 = np.hypot(r11, g[:, 0])
     c, sn = r11 / new11, g[:, 0] / new11
     new12 = c * r12 + sn * g[:, 1]
     new22 = np.hypot(r22, c * g[:, 1] - sn * r12)
-    return np.stack([new11, new12, new22], axis=1)
+    return new11, new12, new22
+
+
+def update_factor(
+    R: FloatArray, g: FloatArray, discount: float, floor: float = 0.0
+) -> FloatArray:
+    """Factor of discount * R'R + g g' + floor * I."""
+    s = np.sqrt(discount)
+    factor = _add_rank_one(s * R[:, 0], s * R[:, 1], s * R[:, 2], g)
+    if floor > 0:  # floor * I as two more rank-one terms; no further discounting
+        for axis in np.eye(2) * np.sqrt(floor):
+            factor = _add_rank_one(*factor, np.broadcast_to(axis, g.shape))
+    return np.stack(factor, axis=1)
 
 
 def eigenvalue_range(R: FloatArray) -> tuple[FloatArray, FloatArray]:
@@ -57,9 +69,10 @@ def ons_step(
     gamma0: float,
     polygon: InscribedPolygon,
     metric: str = "curvature",
+    floor: float = 0.0,
 ) -> OnsStep:
     """One update; the unconstrained point is lam - A^-1 g / (2 gamma0)."""
-    R = update_factor(R, loss_gradient, discount)
+    R = update_factor(R, loss_gradient, discount, floor)
     r11, r12, r22 = R.T
     g1, g2 = loss_gradient.T
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
